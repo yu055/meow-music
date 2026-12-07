@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0,viewport-fit=cover">
+<meta name="theme-color" content="#9290c4">
+<title>MEOW MUSIC · 猫咪专辑试听</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Noto+Sans+SC:wght@500;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css?v=ebb849c3e5c5">
+<style>
+.listen-shell{min-height:100svh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;padding:32px 22px calc(32px + env(safe-area-inset-bottom));background:radial-gradient(circle at 18% 12%,#fff 0 1px,transparent 2px) 0 0/32px 32px,#ebe7df}
+.listen-card{width:100%;max-width:360px;display:flex;flex-direction:column;align-items:stretch;padding:26px 22px 22px;border:2.5px solid var(--ink);border-radius:26px;background:var(--poster-color,var(--yellow));box-shadow:5px 6px 0 var(--ink)}
+.listen-kicker{font:15px var(--heading);letter-spacing:1px}
+.listen-title{font:30px/1.25 var(--heading);letter-spacing:-.5px;margin:10px 0 0;overflow-wrap:anywhere}
+.listen-record{position:relative;display:grid;place-items:center;margin:20px 0 6px;min-height:230px}
+.listen-record .record-stage{width:210px;height:210px}
+.listen-record{overflow:hidden}
+.listen-record.is-playing .record{animation-play-state:running}
+.listen-controls{display:flex;justify-content:center;margin-top:8px}
+.listen-controls .play{width:64px;height:64px;display:grid;place-items:center;border:2.5px solid var(--ink);border-radius:50%;background:var(--cream);box-shadow:3px 3px 0 var(--ink);font-size:22px;line-height:1}
+.listen-controls .play:active{transform:translate(2px,2px);box-shadow:none}
+.listen-meta{border-top:2px solid var(--ink);margin-top:16px;padding-top:14px;display:flex;justify-content:space-between;gap:12px;font-size:13px}
+.listen-meta strong{font:17px var(--heading)}
+.listen-cta{width:100%;max-width:360px}
+.listen-hint{font-size:11px;color:#6d6866;letter-spacing:.3px}
+.listen-scrubber{margin-top:18px}
+</style>
+</head>
+<body>
+<main class="listen-shell" id="shell">
+  <section class="listen-card" id="card">
+    <span class="listen-kicker">MEOW MUSIC</span>
+    <h1 class="listen-title" id="title">小猫的小曲</h1>
+    <div class="listen-record" id="record-wrap"><div class="record-stage"><div class="record"><div class="record-label has-cover"><img id="record-cover" src="assets/chaochao-conductor.svg" alt="小猫封面"></div></div><img class="record-paw" src="assets/record-paw.svg?v=22032a961ffa" alt="" aria-hidden="true" draggable="false"></div></div>
+    <input class="scrubber listen-scrubber" id="scrubber" type="range" min="0" max="100" value="0" step="0.1" aria-label="播放进度" style="--progress:0%">
+    <div class="times"><span id="cur">00:00</span><span id="dur">00:00</span></div>
+    <div class="listen-controls"><button class="play" id="play" aria-label="播放">▶</button></div>
+    <div class="listen-meta"><strong id="meta-style">猫叫交响</strong><span id="meta-bpm">— BPM</span></div>
+  </section>
+  <button class="pill-button listen-cta" id="make">为我的猫制作 <span>↗</span></button>
+  <p class="listen-hint">把你家猫的叫声也变成一首歌吧</p>
+</main>
+<script>
+(function(){
+  var STYLES={rock:{name:'摇滚',en:'ROCK',color:'#c76358'},folk:{name:'民谣',en:'FOLK',color:'#ffda85'},lofi:{name:'Lo-fi',en:'LO-FI',color:'#9290c4'},rnb:{name:'R&B',en:'R&B',color:'#f6c2b7'},jazz:{name:'爵士',en:'JAZZ',color:'#f5ee43'},classical:{name:'古典',en:'CLASSICAL',color:'#fff5de'},march:{name:'进行曲',en:'MARCH',color:'#d44c43'}};
+  var q=new URLSearchParams(location.search);
+  var src=q.get('src')||'', name=(q.get('name')||'小猫').slice(0,12), styleId=q.get('style')||'jazz';
+  var bpm=parseInt(q.get('bpm'),10), dur=parseFloat(q.get('dur'))||0;
+  var s=STYLES[styleId]||STYLES.jazz;
+  var cover=document.getElementById('record-cover'),art={rock:'rock',folk:'folk',jazz:'jazz',march:'march'};
+  cover.src=art[styleId]?'assets/share-cards/'+art[styleId]+'-art.jpg':'assets/chaochao-conductor.svg';cover.alt=s.name+'小猫封面';
+  document.getElementById('card').style.setProperty('--poster-color',s.color);
+  document.getElementById('title').innerHTML=esc(name)+'的<br>'+esc(s.name)+'小曲';
+  document.getElementById('meta-style').textContent=s.name;
+  document.getElementById('meta-bpm').textContent=(Number.isFinite(bpm)?bpm:'—')+' BPM';
+  document.title='MEOW MUSIC · '+name+'的'+s.name+'小曲';
+  function esc(v){return String(v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+  function fmt(t){t=Math.max(0,Math.floor(t||0));return String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');}
+
+  var audio=new Audio();audio.preload='metadata';if(src)audio.src=src;
+  var playBtn=document.getElementById('play'), scrubber=document.getElementById('scrubber');
+  var curEl=document.getElementById('cur'), durEl=document.getElementById('dur'), wrap=document.getElementById('record-wrap');
+  if(dur){durEl.textContent=fmt(dur);scrubber.max=dur;}
+  function paint(){var d=audio.duration||dur||0;scrubber.max=d||100;scrubber.value=audio.currentTime;scrubber.style.setProperty('--progress',(d?audio.currentTime/d*100:0)+'%');curEl.textContent=fmt(audio.currentTime);durEl.textContent=fmt(d);}
+  audio.addEventListener('loadedmetadata',paint);
+  audio.addEventListener('timeupdate',paint);
+  audio.addEventListener('play',function(){playBtn.textContent='❚❚';playBtn.setAttribute('aria-label','暂停');wrap.classList.add('is-playing');});
+  audio.addEventListener('pause',function(){playBtn.textContent='▶';playBtn.setAttribute('aria-label','播放');wrap.classList.remove('is-playing');});
+  audio.addEventListener('ended',function(){playBtn.textContent='▶';playBtn.setAttribute('aria-label','播放');wrap.classList.remove('is-playing');audio.currentTime=0;paint();});
+  playBtn.addEventListener('click',function(){if(!src){return;}if(audio.paused){audio.play().catch(function(){});}else{audio.pause();}});
+  scrubber.addEventListener('input',function(){audio.currentTime=Number(scrubber.value);paint();});
+  document.getElementById('make').addEventListener('click',function(){location.href=location.origin+'/';});
+})();
+</script>
+</body>
+</html>

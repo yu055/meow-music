@@ -1,0 +1,126 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="705" height="905" viewBox="55 65 705 905" role="img" aria-labelledby="title desc" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <title id="title">钞钞 · 按角色部件绘制的矢量形象</title>
+  <desc id="desc">根据参考插画以坐标和贝塞尔曲线重新绘制。投影、尾巴、腿脚、左右手臂、礼服、指挥棒、右爪、耳朵、脸部、眼睛、口鼻、胡须和领结分别成组。描边属于各自部件，背景透明。</desc>
+  <style>
+    .outline { stroke:#080907; stroke-width:7; }
+    .detail { stroke:#080907; stroke-width:6; }
+    .fine { stroke:#080907; stroke-width:5; }
+  </style>
+
+  <g id="ground-shadow" inkscape:groupmode="layer" inkscape:label="独立投影">
+    <ellipse id="floor-shadow-shape" cx="394" cy="920" rx="224" ry="30" fill="#000000" />
+  </g>
+
+  <g id="character" inkscape:groupmode="layer" inkscape:label="钞钞角色">
+    <g id="tail" inkscape:label="尾巴">
+      <path id="tail-shape" class="outline" fill="#3D372F" d="M278 734C242 736 226 725 215 704C200 678 207 645 195 613C180 574 152 559 113 559C85 557 76 569 78 586C80 599 96 601 115 601C148 602 166 618 173 648C182 680 173 709 200 737C218 756 241 764 268 766Z" />
+    </g>
+
+    <g id="legs" inkscape:label="腹部与双腿">
+      <path id="legs-shape" class="outline" fill="#F1E7B8" d="M407 697C391 716 354 739 320 751L345 879C357 887 375 887 390 881C407 886 425 887 439 879C448 834 454 776 458 740C441 723 424 709 407 697Z" />
+      <path id="leg-division" class="detail" d="M390 754V880" />
+      <path id="belly-curve" class="detail" d="M370 753C388 756 411 752 422 744" />
+    </g>
+
+    <g id="left-foot" inkscape:label="画面左脚">
+      <path id="left-foot-shape" class="outline" fill="#3D372F" d="M388 878C365 881 347 875 325 880C306 884 293 896 299 913C306 932 350 931 388 913Z" />
+      <path id="left-toe-outer" class="fine" d="M319 893C309 897 305 908 311 917" />
+      <path id="left-toe-inner" class="fine" d="M339 897C328 902 326 914 337 922" />
+    </g>
+
+    <g id="right-foot" inkscape:label="画面右脚">
+      <path id="right-foot-shape" class="outline" fill="#3D372F" d="M392 878C411 883 435 876 454 884C474 891 482 907 472 918C458 932 421 927 392 913Z" />
+      <path id="right-toe-inner" class="fine" d="M431 897C445 902 446 914 438 923" />
+      <path id="right-toe-outer" class="fine" d="M450 895C463 900 470 911 461 922" />
+    </g>
+
+    <g id="left-arm" inkscape:label="画面左侧弯曲手臂">
+      <path id="left-sleeve-shape" class="outline" fill="#202120" d="M337 534C293 551 245 582 232 611C211 654 235 674 294 686L313 642C286 639 267 629 277 614C287 600 304 589 321 581Z" />
+    </g>
+
+    <g id="right-arm" inkscape:label="画面右侧持棒手臂">
+      <path id="right-sleeve-shape" class="outline" fill="#202120" d="M455 572C489 611 503 640 529 642C543 643 551 622 559 603L609 625C594 663 576 692 547 691C514 692 490 675 473 649L448 619Z" />
+      <path id="right-cuff" class="fine" fill="#FCFCF6" d="M560 600C574 610 586 614 604 615L600 633C581 632 568 627 554 619Z" />
+    </g>
+
+    <g id="coat" inkscape:label="燕尾服主体">
+      <path id="coat-body" class="outline" fill="#202120" d="M338 532C319 559 317 594 307 637C299 689 276 746 235 817C229 826 231 830 239 827C286 805 329 772 365 740L408 695C423 709 440 724 458 740C462 776 452 831 438 869C469 842 482 799 487 761C496 714 488 674 475 638C457 589 449 552 435 532Z" />
+      <g id="shirt" inkscape:label="衬衫">
+        <path id="shirt-shape" class="detail" fill="#FCFCF6" d="M362 560L429 562L410 658Z" />
+        <path id="shirt-center-fold" class="fine" d="M394 564L410 658" />
+      </g>
+      <g id="lapels" inkscape:label="左右翻领">
+        <path id="left-lapel" class="fine" fill="#2C2D2A" d="M329 539L318 565L342 574L331 589L405 660L362 570Z" />
+        <path id="right-lapel" class="fine" fill="#2C2D2A" d="M433 539L461 561L439 575L457 589L413 661L428 571Z" />
+      </g>
+      <path id="coat-front-seam" class="detail" d="M408 659V695" />
+    </g>
+
+    <g id="baton" inkscape:label="独立指挥棒">
+      <path id="baton-shape" class="detail" fill="#DDE0DF" d="M586 582C583 581 583 576 587 570L725 373C730 366 738 368 737 375L599 580C594 588 588 588 586 582Z" />
+    </g>
+
+    <g id="right-paw" inkscape:label="持棒猫爪">
+      <path id="palm-shape" class="detail" fill="#3D372F" d="M560 600C555 586 555 569 564 554C570 545 580 538 587 534C595 528 602 533 603 543C611 539 618 542 620 551C635 546 646 552 642 565C639 573 633 577 627 581C635 587 635 597 627 603C629 614 618 621 607 623C589 624 574 615 560 600Z" />
+      <path id="thumb-shape" class="detail" fill="#3D372F" d="M578 579C576 571 582 563 589 556C599 544 603 532 594 532C582 532 573 544 563 554C556 564 555 582 561 595C565 603 574 597 578 579Z" />
+      <path id="finger-top" class="detail" fill="#3D372F" d="M607 546C618 537 637 542 642 552C646 562 636 569 624 567L610 563C603 562 601 553 607 546Z" />
+      <path id="finger-middle" class="detail" fill="#3D372F" d="M606 567C617 563 635 566 640 576C643 586 634 592 626 590L610 586C602 585 600 574 606 567Z" />
+      <path id="finger-bottom" class="detail" fill="#3D372F" d="M605 589C615 584 627 588 631 595C635 604 625 612 615 611L604 606C599 602 598 594 605 589Z" />
+    </g>
+
+    <g id="head" inkscape:label="头部整体">
+      <g id="left-ear" inkscape:label="画面左耳">
+        <path id="left-ear-shape" class="outline" fill="#3F3C34" d="M191 254C187 224 184 135 202 98C207 86 212 82 222 91C267 111 314 153 343 194C294 205 240 226 191 254Z" />
+        <path id="left-ear-fold" class="detail" d="M211 91C249 119 265 155 281 210" />
+      </g>
+      <g id="right-ear" inkscape:label="画面右耳">
+        <path id="right-ear-shape" class="outline" fill="#3F3C34" d="M421 194C462 147 506 112 543 91C552 83 559 84 565 98C578 132 578 224 573 253C519 226 472 207 421 194Z" />
+        <path id="right-ear-fold" class="detail" d="M551 90C523 121 502 154 484 211" />
+      </g>
+
+      <g id="head-base" inkscape:label="奶油色脸部轮廓">
+        <path id="head-base-shape" class="outline" fill="#F1E7B8" d="M190 254C244 218 293 195 365 194C441 188 515 208 573 253C589 287 605 329 620 367C630 390 636 411 632 429C628 447 596 464 565 482C509 514 446 536 386 538C324 539 264 518 209 493C170 477 140 456 134 438C128 424 134 406 141 389C154 347 173 291 190 254Z" />
+      </g>
+      <g id="face-mask" inkscape:label="暹罗猫深棕面罩">
+        <path id="face-mask-shape" fill="#322B24" d="M233 270C270 239 327 233 382 236C447 230 518 249 550 285C574 312 577 342 566 373C556 407 523 432 487 456C449 481 411 507 385 507C355 505 316 486 282 467C235 441 205 415 197 379C183 344 192 296 233 270Z" />
+      </g>
+
+      <g id="left-eye" inkscape:label="画面左眼">
+        <path id="left-iris" class="outline" fill="#5BB5D2" d="M218 340C218 306 244 279 279 279C315 279 342 305 342 339C342 377 315 400 279 400C246 399 219 376 218 340Z" />
+        <ellipse id="left-pupil" cx="311" cy="345" rx="22" ry="30" fill="#080907" />
+        <path id="left-eyelid" class="outline" fill="#322B24" d="M218 340C218 306 244 279 279 279C315 279 342 305 342 340Z" />
+      </g>
+      <g id="right-eye" inkscape:label="画面右眼">
+        <path id="right-iris" class="outline" fill="#5BB5D2" d="M421 340C421 306 448 280 481 280C516 280 544 305 544 340C544 376 517 400 482 400C447 400 421 375 421 340Z" />
+        <ellipse id="right-pupil" cx="513" cy="345" rx="22" ry="30" fill="#080907" />
+        <path id="right-eyelid" class="outline" fill="#322B24" d="M421 340C421 306 448 280 481 280C516 280 544 305 544 340Z" />
+      </g>
+
+      <g id="muzzle" inkscape:label="鼻子与嘴巴">
+        <path id="nose-shape" class="detail" fill="#513B32" d="M366 375C373 371 387 371 398 376C400 379 389 387 382 393C376 389 366 383 366 378Z" />
+        <path id="nose-to-mouth" class="detail" d="M382 393V435" />
+        <path id="smile-shape" class="detail" d="M337 434C367 441 409 436 434 415" />
+      </g>
+
+      <g id="left-whiskers" inkscape:label="画面左侧胡须" stroke="#080907" stroke-width="6.5">
+        <path id="left-whisker-top" d="M183 384C158 371 128 361 85 369" />
+        <path id="left-whisker-middle" d="M181 406C147 404 112 415 90 425" />
+        <path id="left-whisker-bottom" d="M187 427C155 436 128 454 113 475" />
+      </g>
+      <g id="right-whiskers" inkscape:label="画面右侧胡须" stroke="#080907" stroke-width="6.5">
+        <path id="right-whisker-top" d="M587 384C619 365 650 362 679 368" />
+        <path id="right-whisker-middle" d="M585 405C615 403 649 411 676 425" />
+        <path id="right-whisker-bottom" d="M577 426C610 434 634 454 655 474" />
+      </g>
+    </g>
+
+    <g id="bow-tie" inkscape:label="红色领结">
+      <path id="bow-left" class="detail" fill="#E83243" d="M384 544C371 536 360 528 353 528C343 528 345 559 347 574C350 587 371 575 384 566Z" />
+      <path id="bow-right" class="detail" fill="#E83243" d="M405 545C416 536 428 523 437 527C444 529 446 547 444 568C444 584 427 578 409 567Z" />
+      <path id="bow-left-fold" class="fine" d="M367 552L383 555" />
+      <path id="bow-right-fold" class="fine" d="M412 554L428 550" />
+      <rect id="bow-knot" class="detail" x="383" y="540" width="26" height="28" rx="9" fill="#E83243" />
+    </g>
+  </g>
+</svg>

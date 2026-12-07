@@ -9,10 +9,11 @@ import os
 import uuid
 import shutil
 import tempfile
+from typing import Optional
 
 import numpy as np
 import soundfile as sf
-from fastapi import FastAPI, UploadFile, File, HTTPException
+from fastapi import FastAPI, UploadFile, File, HTTPException, Query
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -88,7 +89,10 @@ def analyze(sid: str):
 
 
 @app.post("/generate/{sid}")
-def generate(sid: str, genre: str, keep: str = ""):
+def generate(sid: str, genre: str, keep: str = "",
+             bpm: Optional[float] = Query(None, ge=50, le=180),
+             accompaniment_volume: float = Query(60, ge=0, le=100),
+             voice_volume: float = Query(100, ge=0, le=100)):
     """按选定风格生成成品。keep：保留的片段 id（逗号分隔），空=全部"""
     sess = SESSIONS.get(sid)
     if not sess or "segments" not in sess:
@@ -106,7 +110,10 @@ def generate(sid: str, genre: str, keep: str = ""):
     sdir = _session_dir(sid)
     out_name = f"output_{genre}.mp3"
     out_path = os.path.join(sdir, out_name)
-    duration = gen.render_from_segments(segments, genre, out_path)
+    effective_bpm = gen.GENRES[genre]['bpm'] if bpm is None else bpm
+    duration = gen.render_from_segments(segments, genre, out_path, bpm=effective_bpm,
+                                        accompaniment_volume=accompaniment_volume,
+                                        voice_volume=voice_volume)
 
     if not os.path.exists(out_path):
         raise HTTPException(500, "生成失败")
@@ -115,6 +122,9 @@ def generate(sid: str, genre: str, keep: str = ""):
         "duration": round(duration, 1),
         "genre": genre,
         "genre_label": gen.GENRES[genre]["label"],
+        "bpm": effective_bpm,
+        "accompaniment_volume": accompaniment_volume,
+        "voice_volume": voice_volume,
     }
 
 

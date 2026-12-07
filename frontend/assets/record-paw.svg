@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 220">
+  <defs>
+    <path id="paw-silhouette" d="M42 520C45 424 57 283 62 228C66 201 57 186 47 168C35 146 14 122 18 101C21 78 41 73 65 83C62 61 64 36 78 24C94 9 115 15 129 37L132 42C148 24 174 19 188 32C204 46 203 68 199 82C223 72 244 86 246 108C248 130 231 151 219 170C207 190 202 204 203 228C204 291 211 421 223 520Z"/>
+    <clipPath id="paw-clip"><use href="#paw-silhouette"/></clipPath>
+  </defs>
+  <g id="paw-art" transform="translate(88 146) rotate(225) scale(.5) translate(-132 -126)">
+    <use href="#paw-silhouette" fill="#ead5b3"/>
+    <path d="M0 0H264V224C214 230 176 222 132 227C92 232 51 224 0 228Z" fill="#624b3d" clip-path="url(#paw-clip)"/>
+    <use href="#paw-silhouette" fill="none" stroke="#211f22" stroke-width="7" stroke-linejoin="round"/>
+    <g id="toe-pads" fill="#e7aaa0">
+      <path d="M41 94C27 99 29 119 40 130C52 142 67 136 68 124C70 109 55 90 41 94Z"/>
+      <path d="M93 29C78 27 72 42 75 57C77 74 93 81 105 71C117 59 112 33 98 30Z"/>
+      <path d="M173 39C160 34 150 46 147 61C143 75 151 84 162 83C176 81 186 61 183 49C182 44 178 40 173 39Z"/>
+      <path d="M224 94C210 90 197 103 194 120C191 137 203 144 216 137C229 129 240 100 224 94Z"/>
+    </g>
+    <path id="palm-pad" d="M131 115C111 114 107 135 99 148C91 161 77 166 77 181C74 201 88 215 104 211C117 210 121 203 132 203C146 203 154 213 169 208C188 203 194 189 187 175C181 163 168 155 161 139C153 121 144 115 131 115Z" fill="#e7aaa0"/>
+  </g>
+</svg>

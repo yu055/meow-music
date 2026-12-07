@@ -1,0 +1,54 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="630" height="480" viewBox="70 75 630 480" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="钞钞头像"><title>钞钞头像</title><style>
+    .outline { stroke:#080907; stroke-width:7; }
+    .detail { stroke:#080907; stroke-width:6; }
+    .fine { stroke:#080907; stroke-width:5; }
+  </style>
+
+  <g id="head" inkscape:label="头部整体">
+      <g id="left-ear" inkscape:label="画面左耳">
+        <path id="left-ear-shape" class="outline" fill="#3F3C34" d="M191 254C187 224 184 135 202 98C207 86 212 82 222 91C267 111 314 153 343 194C294 205 240 226 191 254Z" />
+        <path id="left-ear-fold" class="detail" d="M211 91C249 119 265 155 281 210" />
+      </g>
+      <g id="right-ear" inkscape:label="画面右耳">
+        <path id="right-ear-shape" class="outline" fill="#3F3C34" d="M421 194C462 147 506 112 543 91C552 83 559 84 565 98C578 132 578 224 573 253C519 226 472 207 421 194Z" />
+        <path id="right-ear-fold" class="detail" d="M551 90C523 121 502 154 484 211" />
+      </g>
+
+      <g id="head-base" inkscape:label="奶油色脸部轮廓">
+        <path id="head-base-shape" class="outline" fill="#F1E7B8" d="M190 254C244 218 293 195 365 194C441 188 515 208 573 253C589 287 605 329 620 367C630 390 636 411 632 429C628 447 596 464 565 482C509 514 446 536 386 538C324 539 264 518 209 493C170 477 140 456 134 438C128 424 134 406 141 389C154 347 173 291 190 254Z" />
+      </g>
+      <g id="face-mask" inkscape:label="暹罗猫深棕面罩">
+        <path id="face-mask-shape" fill="#322B24" d="M233 270C270 239 327 233 382 236C447 230 518 249 550 285C574 312 577 342 566 373C556 407 523 432 487 456C449 481 411 507 385 507C355 505 316 486 282 467C235 441 205 415 197 379C183 344 192 296 233 270Z" />
+      </g>
+
+      <g id="left-eye" inkscape:label="画面左眼">
+        <path id="left-iris" class="outline" fill="#5BB5D2" d="M218 340C218 306 244 279 279 279C315 279 342 305 342 339C342 377 315 400 279 400C246 399 219 376 218 340Z" />
+        <ellipse id="left-pupil" cx="311" cy="345" rx="22" ry="30" fill="#080907" />
+        <path id="left-eyelid" class="outline" fill="#322B24" d="M218 340C218 306 244 279 279 279C315 279 342 305 342 340Z" />
+      </g>
+      <g id="right-eye" inkscape:label="画面右眼">
+        <path id="right-iris" class="outline" fill="#5BB5D2" d="M421 340C421 306 448 280 481 280C516 280 544 305 544 340C544 376 517 400 482 400C447 400 421 375 421 340Z" />
+        <ellipse id="right-pupil" cx="513" cy="345" rx="22" ry="30" fill="#080907" />
+        <path id="right-eyelid" class="outline" fill="#322B24" d="M421 340C421 306 448 280 481 280C516 280 544 305 544 340Z" />
+      </g>
+
+      <g id="muzzle" inkscape:label="鼻子与嘴巴">
+        <path id="nose-shape" class="detail" fill="#513B32" d="M366 375C373 371 387 371 398 376C400 379 389 387 382 393C376 389 366 383 366 378Z" />
+        <path id="nose-to-mouth" class="detail" d="M382 393V435" />
+        <path id="smile-shape" class="detail" d="M337 434C367 441 409 436 434 415" />
+      </g>
+
+      <g id="left-whiskers" inkscape:label="画面左侧胡须" stroke="#080907" stroke-width="6.5">
+        <path id="left-whisker-top" d="M183 384C158 371 128 361 85 369" />
+        <path id="left-whisker-middle" d="M181 406C147 404 112 415 90 425" />
+        <path id="left-whisker-bottom" d="M187 427C155 436 128 454 113 475" />
+      </g>
+      <g id="right-whiskers" inkscape:label="画面右侧胡须" stroke="#080907" stroke-width="6.5">
+        <path id="right-whisker-top" d="M587 384C619 365 650 362 679 368" />
+        <path id="right-whisker-middle" d="M585 405C615 403 649 411 676 425" />
+        <path id="right-whisker-bottom" d="M577 426C610 434 634 454 655 474" />
+      </g>
+    </g>
+
+    </svg>

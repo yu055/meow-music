@@ -11,6 +11,7 @@ import math
 import random
 import subprocess
 import tempfile
+import threading
 import numpy as np
 import librosa
 import soundfile as sf
@@ -619,10 +620,25 @@ def analyze_files(input_paths):
     return segments, recs
 
 
-def render_from_segments(segments, genre_key, out_path):
+_RENDER_LOCK = threading.Lock()
+
+
+def render_from_segments(segments, genre_key, out_path, *, bpm=None,
+                         accompaniment_volume=60, voice_volume=100):
+    # The arranger uses global tempo/chords; keep each render's settings together.
+    with _RENDER_LOCK:
+        return _render_from_segments(segments, genre_key, out_path, bpm=bpm,
+                                     accompaniment_volume=accompaniment_volume,
+                                     voice_volume=voice_volume)
+
+
+def _render_from_segments(segments, genre_key, out_path, *, bpm=None,
+                          accompaniment_volume=60, voice_volume=100):
     """用（已筛选的）segments 渲染一首 MP3 到 out_path，返回时长（秒）"""
-    global CHORD_PROGRESSION
+    global BPM, CHORD_PROGRESSION
     apply_genre(genre_key)
+    if bpm is not None:
+        BPM = float(bpm)
 
     all_segments = [(x['start'], x['end'], x['confidence'], x['audio']) for x in segments]
     all_events = []
@@ -644,10 +660,10 @@ def render_from_segments(segments, genre_key, out_path):
         backing = backing[:out_samples]
 
     eps = 1e-8
-    cat_norm = cat_track / (np.max(np.abs(cat_track)) + eps) * 0.75
-    back_norm = backing / (np.max(np.abs(backing)) + eps) * 0.4
+    cat_norm = cat_track / (np.max(np.abs(cat_track)) + eps) * 0.75 * (voice_volume / 100)
+    back_norm = backing / (np.max(np.abs(backing)) + eps) * 0.4 * (accompaniment_volume / 60)
     mixed = cat_norm + back_norm
-    mixed = mixed / (np.max(np.abs(mixed)) + eps) * 0.9
+    mixed = mixed * (0.9 / max(0.9, np.max(np.abs(mixed))))
 
     wav_path = out_path.replace('.mp3', '.wav')
     sf.write(wav_path, mixed, SR)

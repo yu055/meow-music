@@ -1,0 +1,16 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="105" height="190" viewBox="0 0 105 190" fill="none" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="钞钞播放器猫爪"><title>钞钞播放器猫爪</title><style>
+    .outline { stroke:#080907; stroke-width:7; }
+    .detail { stroke:#080907; stroke-width:6; }
+    .fine { stroke:#080907; stroke-width:5; }
+  </style>
+
+  <g id="player-sleeve"><path id="sleeve-shape" d="M69-7C64 20 60 48 50 79C40 81 32 89 30 101C30 120 61 136 75 119C78 82 82 42 94 2Z" fill="#202120" stroke="#080907" stroke-width="4.5" /></g><g id="right-paw" inkscape:label="持棒猫爪" transform="matrix(-.8 0 0 -.8 525 586)">
+      <path id="palm-shape" class="detail" fill="#3D372F" d="M560 600C555 586 555 569 564 554C570 545 580 538 587 534C595 528 602 533 603 543C611 539 618 542 620 551C635 546 646 552 642 565C639 573 633 577 627 581C635 587 635 597 627 603C629 614 618 621 607 623C589 624 574 615 560 600Z" />
+      <path id="thumb-shape" class="detail" fill="#3D372F" d="M578 579C576 571 582 563 589 556C599 544 603 532 594 532C582 532 573 544 563 554C556 564 555 582 561 595C565 603 574 597 578 579Z" />
+      <path id="finger-top" class="detail" fill="#3D372F" d="M607 546C618 537 637 542 642 552C646 562 636 569 624 567L610 563C603 562 601 553 607 546Z" />
+      <path id="finger-middle" class="detail" fill="#3D372F" d="M606 567C617 563 635 566 640 576C643 586 634 592 626 590L610 586C602 585 600 574 606 567Z" />
+      <path id="finger-bottom" class="detail" fill="#3D372F" d="M605 589C615 584 627 588 631 595C635 604 625 612 615 611L604 606C599 602 598 594 605 589Z" />
+    </g>
+
+    <g id="player-cuff"><path id="cuff-shape" d="M34 82C45 86 62 90 79 89L77 105C59 104 45 100 31 96Z" fill="#FCFCF6" stroke="#080907" stroke-width="4.2" /></g></svg>
