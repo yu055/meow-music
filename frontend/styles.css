@@ -333,12 +333,7 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid #2873
 @keyframes spin{to{transform:rotate(360deg)}}
 @keyframes typewriter-blink{50%{opacity:0}}
 
-@media(max-width:720px){
-  .showcase{padding:0;background:var(--purple)}
-  .device{width:100vw;height:100svh;min-height:600px;border:0;border-radius:0;box-shadow:none}
-  .dynamic-island{top:max(11px,env(safe-area-inset-top))}
-  .home-indicator{bottom:max(7px,env(safe-area-inset-bottom))}
-}
+
 @media(max-height:730px){
   .app-header{height:86px;padding-top:40px}
   .onboard-app-header{height:105px;padding-top:56px}
@@ -385,3 +380,32 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid #2873
 .share-qr-preview,.poster-qr{z-index:3}
 .poster-qr{position:relative}
 @media(prefers-reduced-motion:reduce){.share-reflection{display:none}}
+
+/* Mobile browsers supply their own status bars and navigation chrome.
+   Desktop retains the existing presentation mockup. */
+@media (max-width:720px), (hover:none) and (pointer:coarse){
+  .showcase{min-height:100vh;min-height:100dvh;display:block;padding:0;background:var(--purple)}
+  .device{width:100%;height:100vh;height:100dvh;min-height:0;border:0;border-radius:0;box-shadow:none}
+  .status-bar,.dynamic-island,.home-indicator{display:none}
+  #header-host{flex:none}
+  .app-header,.onboard-app-header{width:100%;max-width:480px;height:auto;min-height:72px;margin-inline:auto;padding:calc(14px + env(safe-area-inset-top,0px)) max(18px,env(safe-area-inset-right,0px)) 12px max(18px,env(safe-area-inset-left,0px))}
+  .screen{width:100%;max-width:480px;margin-inline:auto;padding:4px max(20px,env(safe-area-inset-right,0px)) max(20px,env(safe-area-inset-bottom,0px)) max(20px,env(safe-area-inset-left,0px));overflow:auto;scroll-padding-block:12px 24px}
+  .device.view-onboard .screen{overflow-y:auto}
+  .device.view-upload .screen{padding:0 max(14px,env(safe-area-inset-right,0px)) max(20px,env(safe-area-inset-bottom,0px)) max(14px,env(safe-area-inset-left,0px));overflow:auto}
+  .device.view-intro .screen{padding-top:env(safe-area-inset-top,0px)}
+  .intro-view{min-height:max(100%,440px);padding-top:32px}
+  .upload-view{min-height:max(100%,420px)}
+  .onboard-view{min-height:100%;padding-top:12px}
+  .onboard-bubbles{flex:none;padding:8px 0 16px}
+  .onboard-bubble-group{flex:0 0 auto;gap:10px;padding-right:10px}
+  .onboard-bubble-item{flex:0 0 56px;width:56px}
+  .onboard-bubble{width:56px;height:56px}
+  .onboard-track{--onboard-card-height:clamp(240px,calc(100dvh - 320px),350px);height:calc(var(--onboard-card-height) + 72px);flex:none}
+  .onboard-card{height:var(--onboard-card-height);min-height:0;grid-template-rows:auto minmax(0,1fr) auto}
+  .onboard-art{min-height:0}
+  .onboard-art .card-motion{min-height:0;max-height:100%}
+  .onboard-pager,.onboard-skip{flex:none}
+  .device.view-player .player-view{min-height:470px}
+  .share-view:not(.share-view-legacy){min-height:440px}
+  .toast{bottom:max(16px,env(safe-area-inset-bottom,0px));width:calc(100% - 36px);max-width:444px;left:50%;right:auto;transform:translateX(-50%)}
+}
