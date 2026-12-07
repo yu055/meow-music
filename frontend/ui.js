@@ -69,7 +69,7 @@ function emit(type,payload={}){
 function toast(message){clearTimeout(toastTimer);const el=document.getElementById('toast');el.textContent=message;el.hidden=false;toastTimer=setTimeout(()=>el.hidden=true,3000);}
 function clearToast(){clearTimeout(toastTimer);document.getElementById('toast').hidden=true;}
 function stopPlayback(){if(state.playing)emit('pause');state.playing=false;}
-function stopPreview(){if(state.previewing)emit('stop-preview');state.previewing=null;}
+function stopPreview(){emit('stop-preview');state.previewing=null;}
 function stopStylePreview(){if(state.previewingStyle)emit('stop-style-preview');state.previewingStyle=null;}
 function recommendations(){return styles;}
 function formatTime(value){const seconds=Math.max(0,Math.floor(Number(value)||0));return String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0');}
@@ -222,8 +222,13 @@ function scorePage(clips,startIndex,rows){
   const i=startIndex+k,row=Math.floor(k/3),x=86+(k%3)*96,p=notePos(c,row),playing=state.previewing===c.id;
   if(p.y<p.top)for(let y=p.top-18;y>=p.y;y-=18)ledger+='<path d="M'+(x-20)+' '+y+'h40"/>';
   if(p.y>p.bottom)for(let y=p.bottom+18;y<=p.y;y+=18)ledger+='<path d="M'+(x-20)+' '+y+'h40"/>';
-  const buttonY=Math.max(0,p.y-82),symbolY=Math.min(0,p.y-82);
-  return '<div class="score-note '+(playing?'is-previewing':'')+'" data-clip="'+escapeHtml(c.id)+'" style="--note-x:'+x+';--note-y:'+p.y+';--button-y:'+buttonY+';--symbol-y:'+symbolY+';--button-height:'+Math.max(44,Math.min(147.6,height-buttonY))+'"><button class="note-play" data-play-clip="'+escapeHtml(c.id)+'" data-pitch="'+c.pitch+'" data-asset="'+p.asset+'" aria-label="试听猫叫 '+(i+1)+'" aria-pressed="'+playing+'"><svg viewBox="0 0 120 180" aria-hidden="true"><use href="#'+p.asset+'" width="120" height="180"/>'+(p.sharp?'<use href="#mark-sharp" x="-14" y="80" width="28" height="42"/>':'')+'</svg></button></div>';
+  // Crop the transparent SVG canvas; retain the original note-head position and scale.
+  const whole=p.asset==='note-whole',down=p.asset.endsWith('-down'),flag=/eighth|sixteenth/.test(p.asset);
+  const left=p.sharp?-18:17,right=p.asset.includes('dotted')?83:flag&&!down?87:64;
+  const top=p.sharp?Math.min(78,whole||down?84:30):whole||down?84:30,bottom=down?172:p.sharp?126:117;
+  const width=right-left,symbolHeight=bottom-top,scale=.82;
+  const hitX=x+((left+right)/2-40)*scale,hitY=p.y+((top+bottom)/2-100)*scale;
+  return '<div class="score-note '+(playing?'is-previewing':'')+'" data-clip="'+escapeHtml(c.id)+'" style="--note-x:'+x+';--note-y:'+p.y+';--hit-x:'+hitX+';--hit-y:'+hitY+';--symbol-width:'+width*scale+';--symbol-height:'+symbolHeight*scale+';--hit-width:'+(width+16)*scale+';--hit-height:'+(symbolHeight+16)*scale+'"><button class="note-play" data-play-clip="'+escapeHtml(c.id)+'" data-pitch="'+c.pitch+'" data-asset="'+p.asset+'" aria-label="试听猫叫 '+(i+1)+'" aria-pressed="'+playing+'"><svg viewBox="'+left+' '+top+' '+width+' '+symbolHeight+'" aria-hidden="true"><use href="#'+p.asset+'" width="120" height="180"/>'+(p.sharp?'<use href="#mark-sharp" x="-14" y="80" width="28" height="42"/>':'')+'</svg></button></div>';
  }).join('');
  return '<div class="score-canvas" style="aspect-ratio:335 / '+height+'"><svg class="staff-lines" viewBox="0 0 335 '+height+'" aria-hidden="true"><g class="staff-rule">'+lines+'</g><g class="ledger-rule">'+ledger+'</g></svg>'+notesHtml+'</div>';
 }
@@ -308,7 +313,7 @@ function wireNoteDragging(){
   const suppressClick=()=>{suppress=true;setTimeout(()=>suppress=false,0);};
   const cleanup=()=>{
    const pointerId=start?.id;start=null;dragging=false;
-   noteEl.classList.remove('is-dragging-note');ghost?.remove();overlay?.remove();ghost=overlay=target=null;
+   noteEl.classList.remove('is-dragging-note','is-pressed');ghost?.remove();overlay?.remove();ghost=overlay=target=null;
    document.body.classList.remove('is-dragging-meow');document.removeEventListener('keydown',onKey);window.removeEventListener('blur',cancel);
    if(cancelNoteDrag===cancel)cancelNoteDrag=null;
    if(pointerId!==undefined&&btn.hasPointerCapture(pointerId))btn.releasePointerCapture(pointerId);
@@ -339,6 +344,7 @@ function wireNoteDragging(){
   btn.addEventListener('pointerdown',e=>{
    if(!e.isPrimary||(e.button&&e.button!==0)||state.busy)return;
    cancelNoteDrag?.();start={x:e.clientX,y:e.clientY,id:e.pointerId,threshold:e.pointerType==='touch'?8:5};cancelNoteDrag=cancel;
+   noteEl.classList.add('is-pressed');emit('unlock-preview');
    e.stopPropagation();try{btn.setPointerCapture(e.pointerId);}catch(_){}
   });
   btn.addEventListener('pointermove',e=>{
@@ -359,6 +365,16 @@ function wireNoteDragging(){
   btn.addEventListener('lostpointercapture',()=>{if(start)cancel();});
   btn.addEventListener('click',e=>{if(suppress){e.preventDefault();e.stopPropagation();}},true);
  });
+}
+function wirePreviewCache(){
+ const track=document.querySelector('.score-track');if(!track)return;
+ let lastPage=-1;
+ const prepare=()=>{
+  const page=Math.max(0,Math.round(track.scrollLeft/(track.clientWidth||1)));
+  if(page===lastPage)return;lastPage=page;
+  emit('prepare-preview',{clipIds:state.clips.slice(page*6,page*6+12).map(c=>c.id)});
+ };
+ track.addEventListener('scroll',prepare,{passive:true});prepare();
 }
 function wireScoreDragging(){
  const track=document.querySelector('.score-track.scrollable');if(!track)return;let start,dragging=false,suppressClick=false;
@@ -469,6 +485,7 @@ function wireView(){
  }));
  wireScoreDragging();
  wireNoteDragging();
+ wirePreviewCache();
  document.getElementById('get-started')?.addEventListener('click',()=>{state.onboardStep=0;state.onboardReached=false;show('onboard');});
  // onboard
  const track=document.getElementById('onboard-track');
@@ -494,6 +511,8 @@ function wireView(){
  document.getElementById('add-meows')?.addEventListener('click',()=>show('upload'));
  document.querySelectorAll('[data-play-clip]').forEach(button=>button.addEventListener('click',()=>{
   const clip=state.clips.find(c=>c.id===button.dataset.playClip);if(!clip)return;
+  button.getAnimations().forEach(a=>a.cancel());
+  if(!matchMedia('(prefers-reduced-motion: reduce)').matches)button.animate([{color:'var(--red)'},{color:'var(--red)'}],{duration:180});
   emit(state.previewing===clip.id?'stop-preview':'preview-clip',{clip});
  }));
  document.getElementById('choose-style')?.addEventListener('click',()=>show('styles'));
