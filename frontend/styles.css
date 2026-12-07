@@ -59,6 +59,11 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid #2873
 .round-icon.bare{background:transparent;border:0;font-size:24px;padding:0}
 
 /* ---- buttons ---- */
+/* Inline SVG controls never depend on a system icon/emoji font. */
+.ui-icon{display:block;width:24px;height:24px;flex:none;pointer-events:none}
+.style-preview-control .ui-icon{width:18px;height:18px}
+.player-controls .play .ui-icon,.listen-controls .play .ui-icon{width:30px;height:30px}
+.tempo button{display:grid;place-items:center;padding:0}
 .pill-button{min-height:56px;width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 18px;border:2.5px solid var(--ink);border-radius:999px;background:var(--pink);box-shadow:4px 4px 0 var(--ink);font-size:15px;font-weight:900;text-align:left;transition:transform .12s,box-shadow .12s}
 .pill-button:hover{transform:translateY(-2px)}
 .pill-button:active{transform:translate(3px,3px);box-shadow:none}
@@ -265,7 +270,7 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid #2873
 .scrubber::-moz-range-thumb{width:14px;height:14px;border:2px solid var(--ink);border-radius:50%;background:var(--pink)}
 .times{display:flex;justify-content:space-between;margin-top:6px;font-size:9px}
 .player-controls{display:flex;justify-content:center;align-items:center;gap:25px;margin-top:16px}
-.player-controls button{width:44px;height:44px;border:0;border-radius:50%;background:transparent;font-size:23px}
+.player-controls button{display:grid;place-items:center;padding:0;width:44px;height:44px;border:0;border-radius:50%;background:transparent;font-size:23px}
 .player-controls .play{width:62px;height:62px;border:var(--outline);background:var(--cream);box-shadow:3px 3px 0 var(--ink);font-size:20px}
 .player-controls button:last-child{border:2px solid var(--ink);background:var(--cream)}
 .player-view .text-button{align-self:center;margin-top:4px}
@@ -314,8 +319,7 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid #2873
 .cover-column-1{--drift-start:0px;--drift-distance:675px}
 .cover-column-2{--drift-start:-90px;--drift-distance:540px;animation-duration:28s;animation-direction:reverse}
 .cover-column-3{--drift-start:-35px;--drift-distance:540px;animation-duration:25s}
-.album-cover{flex:0 0 126px;height:126px;overflow:hidden;border:2px solid #252229;border-radius:10px;background:#fff;box-shadow:3px 3px 0 #211f2260}
-.album-cover img{width:100%;height:100%;object-fit:cover;display:block}
+.album-cover{flex:0 0 126px;height:126px;overflow:hidden;border:2px solid #252229;border-radius:10px;background-color:#312659;background-image:url('images/cover-wall.09167b1c78bb.webp');background-size:400% 400%;background-position:var(--cover-x) var(--cover-y);background-origin:content-box;background-clip:padding-box;box-shadow:3px 3px 0 #211f2260}
 .cover-tint{position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle at 52% 42%,#aaa4e012 0%,#31265952 72%,#21183f8c 100%),linear-gradient(180deg,#312659e6 0%,#51477f9e 24%,#463a7578 52%,#302457bd 78%,#21163df5 100%)}
 .cover-tint:before,.cover-tint:after{content:'';position:absolute;left:0;right:0;pointer-events:none}
 .cover-tint:before{top:0;height:31%;background:linear-gradient(180deg,#312659e8 0%,#3126599e 52%,transparent 100%)}

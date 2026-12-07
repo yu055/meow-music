@@ -85,6 +85,13 @@ let styles=[
 ];
 
 /* ---- inline icons ---- */
+const iconArrowUpRight='<svg class="ui-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18 18 6M6 6h12v12"/></svg>';
+const iconPlay='<svg class="ui-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false" fill="currentColor" stroke="none" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5v14l11-7Z"/></svg>';
+const iconPause='<svg class="ui-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false" fill="currentColor" stroke="none" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>';
+const iconRestart='<svg class="ui-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5v5h5M4 10a8 8 0 1 1 1 7"/></svg>';
+const iconDownload='<svg class="ui-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4"/></svg>';
+const iconMinus='<svg class="ui-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 12h12"/></svg>';
+const iconPlus='<svg class="ui-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 12h12M12 6v12"/></svg>';
 const iconHouse='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 10v10h14V10"/></svg>';
 const iconUser='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20a8 8 0 0 1 16 0"/></svg>';
 const iconArrowLeft='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg>';
@@ -133,7 +140,7 @@ function headerMarkup(view){
    :'<button class="onboard-nav-button is-back" data-nav="back" aria-label="上一页">'+iconArrowLeft+'</button>';
   return '<header class="app-header onboard-app-header"><nav class="onboard-nav">'+left+'<span class="onboard-nav-title">MEOW MUSIC</span><button class="onboard-nav-button" aria-label="个人资料">'+iconUser+'</button></nav></header>';
  }
- return '<header class="app-header"><button class="round-icon bare" data-nav="back" aria-label="返回">←</button><span class="onboard-nav-title">预览</span><span style="width:36px"></span></header>';
+ return '<header class="app-header"><button class="round-icon bare" data-nav="back" aria-label="返回">'+iconArrowLeft+'</button><span class="onboard-nav-title">预览</span><span style="width:36px"></span></header>';
 }
 
 const THEME={intro:'dark',onboard:'yellow',upload:'purple',loading:'yellow',review:'yellow',styles:'red',player:'purple',listener:'red',share:'yellow'};
@@ -157,7 +164,7 @@ function render(view,options={}){
  if(!options.keepUrl){const next=new URL(location.href);next.hash=view;history.replaceState({view},'',next);}
 }
 
-function introView(){return '<section class="view intro-view"><h1 class="intro-title">MEOW<br>MUSIC.</h1><p class="intro-type"><span class="typewriter" id="intro-tw"></span><i class="typewriter-cursor" aria-hidden="true"></i></p><button class="pill-button" id="get-started">GET STARTED <span>↗</span></button></section>';}
+function introView(){return '<section class="view intro-view"><h1 class="intro-title">MEOW<br>MUSIC.</h1><p class="intro-type"><span class="typewriter" id="intro-tw"></span><i class="typewriter-cursor" aria-hidden="true"></i></p><button class="pill-button" id="get-started">GET STARTED '+iconArrowUpRight+'</button></section>';}
 const TW_PHRASES=['和你的猫一起谱曲','来听听小猫歌唱家的作品吧','把每一声喵都变成旋律','下一首热门单曲，由咪来唱'];
 let twTimer=null;
 function startTypewriter(el){
@@ -244,17 +251,17 @@ function reviewView(){const count=state.clips.length;return '<section class="vie
  scoreMarkup()+
  '<div class="note-delete-slot"><p class="hint">点击音符，可以试听识别到的猫叫</p><div class="preview-status" id="preview-status" role="status"></div></div>'+
  lowMaterialHint(count)+
- '<div class="split-actions single-action"><button class="pill-button" id="choose-style" '+(count?'':'disabled')+'>下一步 <span>↗</span></button></div></section>';}
+ '<div class="split-actions single-action"><button class="pill-button" id="choose-style" '+(count?'':'disabled')+'>下一步 '+iconArrowUpRight+'</button></div></section>';}
 
 function volumeControls(){return '<div class="volume-controls">'+[['accompaniment','伴奏',state.accompanimentVolume],['voice','声音',state.voiceVolume]].map(([id,label,value])=>'<div class="volume-row"><label for="'+id+'-volume">'+label+'</label><input id="'+id+'-volume" type="range" min="0" max="100" step="5" value="'+value+'" aria-label="'+label+'音量"><output id="'+id+'-level" for="'+id+'-volume">'+value+'%</output></div>').join('')+'</div>';}
 
 function stylesView(){const list=recommendations();activateStyle(list.some(s=>s.id===state.style)?state.style:list[0].id);
  return '<section class="view styles-view"><div class="style-list">'+list.map(s=>{
-  return '<button class="style-card '+(s.id===state.style?'selected':'')+'" style="--card-color:'+escapeHtml(s.color)+'" data-style="'+escapeHtml(s.id)+'" aria-pressed="'+(s.id===state.style)+'">'+styleIcon(s.icon)+'<span><strong>'+escapeHtml(s.name)+'</strong>'+(s.recommended||s.id==='jazz'?'<em>推荐</em>':'')+'<small>'+styleCaption(s)+'</small></span><i class="style-preview-control" aria-hidden="true">▶</i></button>';
+  return '<button class="style-card '+(s.id===state.style?'selected':'')+'" style="--card-color:'+escapeHtml(s.color)+'" data-style="'+escapeHtml(s.id)+'" aria-pressed="'+(s.id===state.style)+'">'+styleIcon(s.icon)+'<span><strong>'+escapeHtml(s.name)+'</strong>'+(s.recommended||s.id==='jazz'?'<em>推荐</em>':'')+'<small>'+styleCaption(s)+'</small></span><i class="style-preview-control" aria-hidden="true">'+iconPlay+'</i></button>';
  }).join('')+'</div>'+
- '<div class="tempo"><span>速度</span><button id="tempo-down" aria-label="减慢五拍" '+(state.tempoOffset<=-20?'disabled':'')+'>−</button><output id="tempo-level">'+((state.tempoOffset>0?'+':'')+state.tempoOffset)+' BPM</output><button id="tempo-up" aria-label="加快五拍" '+(state.tempoOffset>=20?'disabled':'')+'>＋</button></div>'+
+ '<div class="tempo"><span>速度</span><button id="tempo-down" aria-label="减慢五拍" '+(state.tempoOffset<=-20?'disabled':'')+'>'+iconMinus+'</button><output id="tempo-level">'+((state.tempoOffset>0?'+':'')+state.tempoOffset)+' BPM</output><button id="tempo-up" aria-label="加快五拍" '+(state.tempoOffset>=20?'disabled':'')+'>'+iconPlus+'</button></div>'+
  volumeControls()+
- '<div class="split-actions single-action"><button class="pill-button" id="generate-selected" '+(state.clips.some(c=>!c.removed)?'':'disabled')+'>生成 <span>↗</span></button></div></section>';}
+ '<div class="split-actions single-action"><button class="pill-button" id="generate-selected" '+(state.clips.some(c=>!c.removed)?'':'disabled')+'>生成 '+iconArrowUpRight+'</button></div></section>';}
 
 function recordSceneMarkup(style){
  const asset=SHARE_CARDS[style.id]||'assets/chaochao-conductor.svg';
@@ -266,8 +273,8 @@ function playerView(listener){const b=state.work,s=getStyle(b?.style||state.styl
   recordSceneMarkup(s)+
   '<input class="scrubber" type="range" id="scrubber" min="0" max="'+state.duration+'" value="'+state.elapsed+'" step=".1" aria-label="播放进度" style="--progress:'+prog+'%">'+
   '<div class="times"><span id="elapsed-time">'+formatTime(state.elapsed)+'</span><span id="duration-time">'+formatTime(state.duration)+'</span></div>'+
-  '<div class="player-controls"><button id="restart-track" aria-label="从头播放">↶</button><button class="play" id="play-main" aria-label="'+(state.playing?'暂停':'播放')+'">'+(state.playing?'❚❚':'▶')+'</button><button id="open-share" aria-label="分享">↗</button></div>'+
-  '<div class="bottom-actions">'+(listener?'<button class="pill-button" id="make-my-song">为我的猫制作 <span>↗</span></button>':'<button class="text-button" id="regenerate">重新生成</button>')+'</div></section>';}
+  '<div class="player-controls"><button id="restart-track" aria-label="从头播放">'+iconRestart+'</button><button class="play" id="play-main" aria-label="'+(state.playing?'暂停':'播放')+'">'+(state.playing?iconPause:iconPlay)+'</button><button id="open-share" aria-label="分享">'+iconArrowUpRight+'</button></div>'+
+  '<div class="bottom-actions">'+(listener?'<button class="pill-button" id="make-my-song">为我的猫制作 '+iconArrowUpRight+'</button>':'<button class="text-button" id="regenerate">重新生成</button>')+'</div></section>';}
 
 const SHARE_CARDS=Object.freeze({rock:'assets/share-cards/rock-art.jpg',folk:'assets/share-cards/folk-art.jpg',jazz:'assets/share-cards/jazz-art.jpg',march:'assets/share-cards/march-art.jpg'});
 const SHARE_CARD_QR=Object.freeze({x:1120,y:1975,size:412,width:1696,height:2528});
@@ -290,10 +297,10 @@ function shareCardSVG(style,artHref,qrMarkup=''){
 function shareView(){
  const b=state.work,s=getStyle(b?.style||state.style),name=b?.name||state.catName,asset=SHARE_CARDS[s.id];
  if(!asset)return legacyShareView();
- return '<section class="view share-view"><div class="share-name"><label for="share-cat-name">小猫名字</label><input id="share-cat-name" maxlength="12" value="'+escapeHtml(name)+'" autocomplete="off"></div><div class="share-poster share-poster-template" id="share-poster">'+shareCardSVG(s,asset)+'</div><div class="share-actions"><button class="pill-button" id="share-song">分享 <span>↗</span></button><button class="pill-button secondary" id="save-poster">保存卡片 <span>↓</span></button></div></section>';
+ return '<section class="view share-view"><div class="share-name"><label for="share-cat-name">小猫名字</label><input id="share-cat-name" maxlength="12" value="'+escapeHtml(name)+'" autocomplete="off"></div><div class="share-poster share-poster-template" id="share-poster">'+shareCardSVG(s,asset)+'</div><div class="share-actions"><button class="pill-button" id="share-song">分享 '+iconArrowUpRight+'</button><button class="pill-button secondary" id="save-poster">保存卡片 '+iconDownload+'</button></div></section>';
 }
 
-function legacyShareView(){const b=state.work,s=getStyle(b?.style||state.style),name=b?.name||state.catName;return '<section class="view share-view share-view-legacy"><div class="share-name"><label for="share-cat-name">小猫名字</label><input id="share-cat-name" maxlength="12" value="'+escapeHtml(name)+'" autocomplete="off"></div><div class="share-poster" id="share-poster" style="--poster-color:'+escapeHtml(s.color)+'"><span class="poster-label">MEOW MUSIC</span><h2 id="poster-title">'+escapeHtml(name)+'的<br>'+escapeHtml(s.name)+'小曲</h2><div class="poster-art"><img src="assets/chaochao-conductor.svg" alt="钞钞小指挥家"><span class="poster-style">'+escapeHtml(s.en)+'</span></div><div class="poster-bottom"><strong>'+escapeHtml(s.name)+'</strong><span>'+escapeHtml(b?.bpm??currentStyle().bpm)+' BPM</span></div><div class="poster-qr"><div class="share-qr" id="share-qr"></div><small>扫码试听<br>你也来做一首</small></div></div><div class="share-actions"><button class="pill-button" id="share-song">分享 <span>↗</span></button><button class="pill-button secondary" id="save-poster">保存卡片 <span>↓</span></button></div></section>';}
+function legacyShareView(){const b=state.work,s=getStyle(b?.style||state.style),name=b?.name||state.catName;return '<section class="view share-view share-view-legacy"><div class="share-name"><label for="share-cat-name">小猫名字</label><input id="share-cat-name" maxlength="12" value="'+escapeHtml(name)+'" autocomplete="off"></div><div class="share-poster" id="share-poster" style="--poster-color:'+escapeHtml(s.color)+'"><span class="poster-label">MEOW MUSIC</span><h2 id="poster-title">'+escapeHtml(name)+'的<br>'+escapeHtml(s.name)+'小曲</h2><div class="poster-art"><img src="assets/chaochao-conductor.svg" alt="钞钞小指挥家"><span class="poster-style">'+escapeHtml(s.en)+'</span></div><div class="poster-bottom"><strong>'+escapeHtml(s.name)+'</strong><span>'+escapeHtml(b?.bpm??currentStyle().bpm)+' BPM</span></div><div class="poster-qr"><div class="share-qr" id="share-qr"></div><small>扫码试听<br>你也来做一首</small></div></div><div class="share-actions"><button class="pill-button" id="share-song">分享 '+iconArrowUpRight+'</button><button class="pill-button secondary" id="save-poster">保存卡片 '+iconDownload+'</button></div></section>';}
 
 function deleteClip(id){
  const idx=state.clips.findIndex(c=>c.id===id);if(idx<0)return;
@@ -459,7 +466,7 @@ function updateStyleCards(){
  document.querySelectorAll('[data-style]').forEach(button=>{
   const id=button.dataset.style,playing=state.previewingStyle===id;button.classList.toggle('selected',state.style===id);button.classList.toggle('is-auditioning',playing);button.setAttribute('aria-pressed',String(state.style===id));
   const caption=button.querySelector('small');if(caption)caption.textContent=styleCaption(getStyle(id));
-  const ctrl=button.querySelector('.style-preview-control');if(ctrl)ctrl.innerHTML=playing?'<span class="audio-preview-icon"><i></i><i></i><i></i><i></i><i></i></span>':'▶';
+  const ctrl=button.querySelector('.style-preview-control');if(ctrl)ctrl.innerHTML=playing?'<span class="audio-preview-icon"><i></i><i></i><i></i><i></i><i></i></span>':iconPlay;
  });
 }
 function updateStyleControls(){
@@ -471,7 +478,7 @@ function updateStyleControls(){
 }
 function updatePlayer(){
  const view=screen.querySelector('.player-view');if(!view)return;view.classList.toggle('is-playing',state.playing);
- const play=document.getElementById('play-main');if(play){play.textContent=state.playing?'❚❚':'▶';play.setAttribute('aria-label',state.playing?'暂停':'播放');}
+ const play=document.getElementById('play-main');if(play){const glyph=state.playing?'pause':'play';if(play.dataset.glyph!==glyph){play.innerHTML=state.playing?iconPause:iconPlay;play.dataset.glyph=glyph;}play.setAttribute('aria-label',state.playing?'暂停':'播放');}
  const scrubber=document.getElementById('scrubber');if(scrubber){scrubber.max=state.duration;scrubber.value=state.elapsed;scrubber.style.setProperty('--progress',(state.duration?state.elapsed/state.duration*100:0)+'%');}
  const el=document.getElementById('elapsed-time');if(el)el.textContent=formatTime(state.elapsed);
  const du=document.getElementById('duration-time');if(du)du.textContent=formatTime(state.duration);
@@ -592,14 +599,15 @@ window.MeowMusicUI=Object.freeze({
 show(routes.includes(location.hash.slice(1))?location.hash.slice(1):'intro');
 
 /* ---- Cover wall background (Figma prototype) ---- */
-const COVERS=['images/01-sos.png','images/02-guitar.png','images/03-black.png','images/04-starboy.png','images/05-twice.png','images/06-ariana.png','images/07-ditto.png','images/08-darkside.png','images/09-gemini.png','images/10-bieber.png','images/11-gen1.png','images/12-gen2.png','images/13-gen3.png'];
+// Tile order matches scripts/build_cover_atlas.py. One shared, versioned image.
+const COVER_TILES=Array.from({length:13},(_,i)=>i);
 function buildCoverWall(){
  const bg=document.getElementById('driftbg');if(!bg)return;
  let html='<div class="cover-wall" aria-hidden="true">';
  for(let col=0;col<3;col++){
-  const colCovers=COVERS.filter((_,i)=>i%3===col);
+  const colCovers=COVER_TILES.filter(i=>i%3===col);
   html+='<div class="cover-column cover-column-'+(col+1)+'">';
-  for(let r=0;r<4;r++)for(const src of colCovers)html+='<div class="album-cover"><img src="'+src+'" alt=""></div>';
+  for(let r=0;r<4;r++)for(const tile of colCovers)html+='<div class="album-cover" style="--cover-x:'+((tile%4)*100/3)+'%;--cover-y:'+(Math.floor(tile/4)*100/3)+'%"></div>';
   html+='</div>';
  }
  html+='<div class="cover-tint"></div></div>';

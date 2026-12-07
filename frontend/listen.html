@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Anton&family=Noto+Sans+SC:wght@500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=note-preview-1">
+<link rel="stylesheet" href="styles.css?v=cover-atlas-09167b1c78bb">
 <style>
 .listen-shell{min-height:100svh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;padding:32px 22px calc(32px + env(safe-area-inset-bottom));background:radial-gradient(circle at 18% 12%,#fff 0 1px,transparent 2px) 0 0/32px 32px,#ebe7df}
 .listen-card{width:100%;max-width:360px;display:flex;flex-direction:column;align-items:stretch;padding:26px 22px 22px;border:2.5px solid var(--ink);border-radius:26px;background:var(--poster-color,var(--yellow));box-shadow:5px 6px 0 var(--ink)}
@@ -39,10 +39,10 @@
     <div class="listen-record" id="record-wrap"><div class="record-stage"><div class="record"><div class="record-label has-cover"><img id="record-cover" src="assets/chaochao-conductor.svg" alt="小猫封面"></div></div><img class="record-paw" src="assets/record-paw.svg?v=22032a961ffa" alt="" aria-hidden="true" draggable="false"></div></div>
     <input class="scrubber listen-scrubber" id="scrubber" type="range" min="0" max="100" value="0" step="0.1" aria-label="播放进度" style="--progress:0%">
     <div class="times"><span id="cur">00:00</span><span id="dur">00:00</span></div>
-    <div class="listen-controls"><button class="play" id="play" aria-label="播放">▶</button></div>
+    <div class="listen-controls"><button class="play" id="play" aria-label="播放"><svg class="ui-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false" fill="currentColor" stroke="none" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5v14l11-7Z"/></svg></button></div>
     <div class="listen-meta"><strong id="meta-style">猫叫交响</strong><span id="meta-bpm">— BPM</span></div>
   </section>
-  <button class="pill-button listen-cta" id="make">为我的猫制作 <span>↗</span></button>
+  <button class="pill-button listen-cta" id="make">为我的猫制作 <svg class="ui-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18 18 6M6 6h12v12"/></svg></button>
   <p class="listen-hint">把你家猫的叫声也变成一首歌吧</p>
 </main>
 <script>
@@ -64,6 +64,7 @@
   function esc(v){return String(v).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
   function fmt(t){t=Math.max(0,Math.floor(t||0));return String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0');}
 
+  var iconPlay='<svg class="ui-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false" fill="currentColor" stroke="none" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5v14l11-7Z"/></svg>',iconPause='<svg class="ui-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false" fill="currentColor" stroke="none" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>';
   var audio=new Audio();audio.preload='metadata';if(src)audio.src=src;
   var playBtn=document.getElementById('play'), scrubber=document.getElementById('scrubber');
   var curEl=document.getElementById('cur'), durEl=document.getElementById('dur'), wrap=document.getElementById('record-wrap');
@@ -71,9 +72,9 @@
   function paint(){var d=audio.duration||dur||0;scrubber.max=d||100;scrubber.value=audio.currentTime;scrubber.style.setProperty('--progress',(d?audio.currentTime/d*100:0)+'%');curEl.textContent=fmt(audio.currentTime);durEl.textContent=fmt(d);}
   audio.addEventListener('loadedmetadata',paint);
   audio.addEventListener('timeupdate',paint);
-  audio.addEventListener('play',function(){playBtn.textContent='❚❚';playBtn.setAttribute('aria-label','暂停');wrap.classList.add('is-playing');});
-  audio.addEventListener('pause',function(){playBtn.textContent='▶';playBtn.setAttribute('aria-label','播放');wrap.classList.remove('is-playing');});
-  audio.addEventListener('ended',function(){playBtn.textContent='▶';playBtn.setAttribute('aria-label','播放');wrap.classList.remove('is-playing');audio.currentTime=0;paint();});
+  audio.addEventListener('play',function(){playBtn.innerHTML=iconPause;playBtn.setAttribute('aria-label','暂停');wrap.classList.add('is-playing');});
+  audio.addEventListener('pause',function(){playBtn.innerHTML=iconPlay;playBtn.setAttribute('aria-label','播放');wrap.classList.remove('is-playing');});
+  audio.addEventListener('ended',function(){playBtn.innerHTML=iconPlay;playBtn.setAttribute('aria-label','播放');wrap.classList.remove('is-playing');audio.currentTime=0;paint();});
   playBtn.addEventListener('click',function(){if(!src){return;}if(audio.paused){audio.play().catch(function(){});}else{audio.pause();}});
   scrubber.addEventListener('input',function(){audio.currentTime=Number(scrubber.value);paint();});
   document.getElementById('make').addEventListener('click',function(){location.href=location.origin+'/';});

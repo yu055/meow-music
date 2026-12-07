@@ -15,7 +15,7 @@ import numpy as np
 import soundfile as sf
 from fastapi import FastAPI, UploadFile, File, HTTPException, Query
 from fastapi.responses import FileResponse
-from fastapi.staticfiles import StaticFiles
+from static_assets import FrontendStaticFiles
 
 import generate as gen
 
@@ -140,7 +140,7 @@ def media(sid: str, name: str):
 # 前端静态页面（/ → frontend/index.html）
 FRONTEND_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "frontend")
 if os.path.isdir(FRONTEND_DIR):
-    app.mount("/", StaticFiles(directory=FRONTEND_DIR, html=True), name="frontend")
+    app.mount("/", FrontendStaticFiles(directory=FRONTEND_DIR, html=True), name="frontend")
 
 
 if __name__ == "__main__":
