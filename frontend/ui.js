@@ -144,6 +144,11 @@ function render(view,options={}){
  shareReflection?.dispose();shareReflection=null;shareQRResizeObserver?.disconnect();shareQRResizeObserver=null;
  cancelNoteDrag?.();stopPlayback();stopPreview();stopStylePreview();clearToast();state.view=view;
  app.className='device theme-'+(THEME[view]||'purple')+' view-'+view;
+ // Match the mobile root canvas and browser toolbar tint to the active page.
+ const theme=THEME[view]||'purple';
+ const pageBackground=theme==='dark'?'#312659':getComputedStyle(document.documentElement).getPropertyValue('--'+theme).trim();
+ document.documentElement.style.setProperty('--page-background',pageBackground);
+ document.querySelector('meta[name="theme-color"]')?.setAttribute('content',pageBackground);
  document.getElementById('header-host').innerHTML=headerMarkup(view);
  const renderers={intro:introView,onboard:onboardView,upload:uploadView,loading:loadingView,review:reviewView,styles:stylesView,player:()=>playerView(false),listener:()=>playerView(true),share:shareView};
  screen.innerHTML=(renderers[view]||uploadView)();screen.scrollTop=0;wireView();

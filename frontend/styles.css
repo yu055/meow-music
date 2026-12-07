@@ -1,4 +1,5 @@
 :root{
+  --page-background:#ffda85;
   --ink:#211f22;--purple:#9290c4;--dark-purple:#7471a8;--yellow:#ffda85;--red:#d44c43;
   --acid:#f5ee43;--pink:#f6c2b7;--cream:#fff5de;
   --heading:'Anton','Noto Sans SC',Impact,sans-serif;
@@ -384,7 +385,9 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid #2873
 /* Mobile browsers supply their own status bars and navigation chrome.
    Desktop retains the existing presentation mockup. */
 @media (max-width:720px), (hover:none) and (pointer:coarse){
-  .showcase{min-height:100vh;min-height:100dvh;display:block;padding:0;background:var(--purple)}
+  /* Paint the root canvas too: Safari reveals it in safe areas and browser chrome. */
+  html,body{background:var(--page-background,var(--yellow));overscroll-behavior-y:none}
+  .showcase{min-height:100vh;min-height:100dvh;display:block;padding:0;background:var(--page-background,var(--yellow))}
   .device{width:100%;height:100vh;height:100dvh;min-height:0;border:0;border-radius:0;box-shadow:none}
   .status-bar,.dynamic-island,.home-indicator{display:none}
   #header-host{flex:none}

@@ -3,12 +3,12 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0,viewport-fit=cover,interactive-widget=resizes-content">
-<meta name="theme-color" content="#9290c4">
+<meta name="theme-color" content="#ffda85">
 <title>MEOW MUSIC · 猫咪专辑试听</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Anton&family=Noto+Sans+SC:wght@500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=84622b7bea39">
+<link rel="stylesheet" href="styles.css?v=13d6f4b62a4e">
 <style>
 .listen-shell{min-height:100svh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;padding:32px 22px calc(32px + env(safe-area-inset-bottom));background:radial-gradient(circle at 18% 12%,#fff 0 1px,transparent 2px) 0 0/32px 32px,#ebe7df}
 .listen-card{width:100%;max-width:360px;display:flex;flex-direction:column;align-items:stretch;padding:26px 22px 22px;border:2.5px solid var(--ink);border-radius:26px;background:var(--poster-color,var(--yellow));box-shadow:5px 6px 0 var(--ink)}
@@ -27,7 +27,7 @@
 .listen-hint{font-size:11px;color:#6d6866;letter-spacing:.3px}
 .listen-scrubber{margin-top:18px}
 @media (max-width:720px), (hover:none) and (pointer:coarse){
-.listen-shell{min-height:100vh;min-height:100dvh;padding:max(20px,env(safe-area-inset-top,0px)) max(20px,env(safe-area-inset-right,0px)) max(24px,env(safe-area-inset-bottom,0px)) max(20px,env(safe-area-inset-left,0px))}
+.listen-shell{background:var(--page-background,var(--yellow));min-height:100vh;min-height:100dvh;padding:max(20px,env(safe-area-inset-top,0px)) max(20px,env(safe-area-inset-right,0px)) max(24px,env(safe-area-inset-bottom,0px)) max(20px,env(safe-area-inset-left,0px))}
 }
 </style>
 </head>
@@ -52,6 +52,8 @@
   var src=q.get('src')||'', name=(q.get('name')||'小猫').slice(0,12), styleId=q.get('style')||'jazz';
   var bpm=parseInt(q.get('bpm'),10), dur=parseFloat(q.get('dur'))||0;
   var s=STYLES[styleId]||STYLES.jazz;
+  document.documentElement.style.setProperty('--page-background',s.color);
+  document.querySelector('meta[name="theme-color"]').setAttribute('content',s.color);
   var cover=document.getElementById('record-cover'),art={rock:'rock',folk:'folk',jazz:'jazz',march:'march'};
   cover.src=art[styleId]?'assets/share-cards/'+art[styleId]+'-art.jpg':'assets/chaochao-conductor.svg';cover.alt=s.name+'小猫封面';
   document.getElementById('card').style.setProperty('--poster-color',s.color);
