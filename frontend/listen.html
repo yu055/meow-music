@@ -40,6 +40,7 @@
     <input class="scrubber listen-scrubber" id="scrubber" type="range" min="0" max="100" value="0" step="0.1" aria-label="播放进度" style="--progress:0%">
     <div class="times"><span id="cur">00:00</span><span id="dur">00:00</span></div>
     <div class="listen-controls"><button class="play" id="play" aria-label="播放"><svg class="ui-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false" fill="currentColor" stroke="none" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5v14l11-7Z"/></svg></button></div>
+    <p id="audio-error" class="listen-hint" role="status" hidden></p>
     <div class="listen-meta"><strong id="meta-style">猫叫交响</strong><span id="meta-bpm">— BPM</span></div>
   </section>
   <button class="pill-button listen-cta" id="make">为我的猫制作 <svg class="ui-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18 18 6M6 6h12v12"/></svg></button>
@@ -68,6 +69,11 @@
   var audio=new Audio();audio.preload='metadata';if(src)audio.src=src;
   var playBtn=document.getElementById('play'), scrubber=document.getElementById('scrubber');
   var curEl=document.getElementById('cur'), durEl=document.getElementById('dur'), wrap=document.getElementById('record-wrap');
+  var errorEl=document.getElementById('audio-error');
+  function showError(message){errorEl.textContent=message;errorEl.hidden=false;}
+  audio.addEventListener('error',function(){showError('音乐暂时无法加载，可能已失效，请联系分享者。');});
+  audio.addEventListener('canplay',function(){errorEl.hidden=true;});
+  if(!src)showError('分享链接中没有音乐，请联系分享者。');
   if(dur){durEl.textContent=fmt(dur);scrubber.max=dur;}
   function paint(){var d=audio.duration||dur||0;scrubber.max=d||100;scrubber.value=audio.currentTime;scrubber.style.setProperty('--progress',(d?audio.currentTime/d*100:0)+'%');curEl.textContent=fmt(audio.currentTime);durEl.textContent=fmt(d);}
   audio.addEventListener('loadedmetadata',paint);
@@ -75,7 +81,7 @@
   audio.addEventListener('play',function(){playBtn.innerHTML=iconPause;playBtn.setAttribute('aria-label','暂停');wrap.classList.add('is-playing');});
   audio.addEventListener('pause',function(){playBtn.innerHTML=iconPlay;playBtn.setAttribute('aria-label','播放');wrap.classList.remove('is-playing');});
   audio.addEventListener('ended',function(){playBtn.innerHTML=iconPlay;playBtn.setAttribute('aria-label','播放');wrap.classList.remove('is-playing');audio.currentTime=0;paint();});
-  playBtn.addEventListener('click',function(){if(!src){return;}if(audio.paused){audio.play().catch(function(){});}else{audio.pause();}});
+  playBtn.addEventListener('click',function(){if(!src){return;}if(audio.paused){audio.play().catch(function(error){if(error.name!=='AbortError')showError('播放失败，请重试或联系分享者。');});}else{audio.pause();}});
   scrubber.addEventListener('input',function(){audio.currentTime=Number(scrubber.value);paint();});
   document.getElementById('make').addEventListener('click',function(){location.href=location.origin+'/';});
 })();

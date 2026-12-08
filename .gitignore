@@ -8,3 +8,6 @@ __pycache__/
 
 # 会话临时文件
 meow_sessions/
+
+# Local persistent music (never commit user audio)
+.meow-data/

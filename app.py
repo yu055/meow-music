@@ -2,13 +2,15 @@
 """
 猫叫交响曲 - 本地开发后端（FastAPI，同步版）
 流程：/upload → /analyze → （前端审核音符、选风格）→ /generate → 播放
-会话状态存内存，适合本地联调；上线换 Celery + Redis + 对象存储。
+分析会话暂存内存；完成的音乐独立写入持久化存储。
 """
 
 import os
 import uuid
 import shutil
 import tempfile
+import re
+from pathlib import Path
 from typing import Optional
 
 import numpy as np
@@ -16,17 +18,19 @@ import soundfile as sf
 from fastapi import FastAPI, UploadFile, File, HTTPException, Query
 from fastapi.responses import FileResponse
 from static_assets import FrontendStaticFiles
+from music_storage import MusicStorage, valid_session
 
 import generate as gen
 
 app = FastAPI(title="Meow Symphony API")
 
-# 工作目录：上传原始文件、每段预览、成品 MP3
+# 临时工作目录：上传原始文件、预览和生成中的文件；成品保存到 MUSIC_STORAGE
 WORK_DIR = os.path.join(tempfile.gettempdir(), "meow_sessions")
 os.makedirs(WORK_DIR, exist_ok=True)
 
 # 内存会话表：session_id -> {segments, uploads, previews, genre_label...}
 SESSIONS = {}
+MUSIC_STORAGE = MusicStorage.from_environment(Path(__file__).resolve().parent)
 
 
 def _session_dir(sid):
@@ -94,6 +98,8 @@ def generate(sid: str, genre: str, keep: str = "",
              accompaniment_volume: float = Query(60, ge=0, le=100),
              voice_volume: float = Query(100, ge=0, le=100)):
     """按选定风格生成成品。keep：保留的片段 id（逗号分隔），空=全部"""
+    if MUSIC_STORAGE is None:
+        raise HTTPException(503, "作品存储尚未配置，请稍后再试")
     sess = SESSIONS.get(sid)
     if not sess or "segments" not in sess:
         raise HTTPException(404, "请先 /analyze")
@@ -107,34 +113,51 @@ def generate(sid: str, genre: str, keep: str = "",
     if not segments:
         raise HTTPException(422, "没有保留任何片段")
 
-    sdir = _session_dir(sid)
-    out_name = f"output_{genre}.mp3"
-    out_path = os.path.join(sdir, out_name)
     effective_bpm = gen.GENRES[genre]['bpm'] if bpm is None else bpm
-    duration = gen.render_from_segments(segments, genre, out_path, bpm=effective_bpm,
-                                        accompaniment_volume=accompaniment_volume,
-                                        voice_volume=voice_volume)
+    # Isolated render directory avoids overwriting files or sharing partial MP3s.
+    with tempfile.TemporaryDirectory(prefix="meow_render_") as render_dir:
+        out_path = os.path.join(render_dir, "render.mp3")
+        duration = gen.render_from_segments(segments, genre, out_path, bpm=effective_bpm,
+                                            accompaniment_volume=accompaniment_volume,
+                                            voice_volume=voice_volume)
+        if not os.path.isfile(out_path) or os.path.getsize(out_path) == 0:
+            raise HTTPException(500, "生成失败")
+        result = {
+            "duration": round(duration, 1),
+            "genre": genre,
+            "genre_label": gen.GENRES[genre]["label"],
+            "bpm": effective_bpm,
+            "accompaniment_volume": accompaniment_volume,
+            "voice_volume": voice_volume,
+        }
+        try:
+            out_name = MUSIC_STORAGE.publish(out_path, sid, genre, result)
+        except OSError as error:
+            raise HTTPException(503, "作品保存失败，请稍后重试") from error
+    return {**result, "mp3_url": f"/media/{sid}/{out_name}"}
 
-    if not os.path.exists(out_path):
-        raise HTTPException(500, "生成失败")
-    return {
-        "mp3_url": f"/media/{sid}/{out_name}",
-        "duration": round(duration, 1),
-        "genre": genre,
-        "genre_label": gen.GENRES[genre]["label"],
-        "bpm": effective_bpm,
-        "accompaniment_volume": accompaniment_volume,
-        "voice_volume": voice_volume,
-    }
 
 
 @app.get("/media/{sid}/{name}")
 def media(sid: str, name: str):
-    """提供会话内的音频文件（预览片段 / 成品）"""
-    path = os.path.join(WORK_DIR, sid, os.path.basename(name))
-    if not os.path.exists(path):
+    """分享的成品不依赖内存会话；预览和仍存在的旧作品走临时目录。"""
+    if not valid_session(sid) or not re.fullmatch(r'(?:seg_[0-9]+\.wav|output_[a-z0-9_-]+\.mp3)', name):
         raise HTTPException(404, "文件不存在")
+    saved = MUSIC_STORAGE.find(sid, name) if MUSIC_STORAGE else None
+    if saved:
+        return FileResponse(saved, media_type="audio/mpeg", headers={
+            "Cache-Control": "public, max-age=31536000, immutable"
+        })
+    path = os.path.join(WORK_DIR, sid, name)
+    if not os.path.isfile(path):
+        raise HTTPException(404, "音乐已失效或不存在")
     return FileResponse(path)
+
+
+@app.get("/health/storage")
+def storage_status():
+    return {"configured": MUSIC_STORAGE is not None}
+
 
 
 # 前端静态页面（/ → frontend/index.html）
