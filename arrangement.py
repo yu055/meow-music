@@ -5,6 +5,7 @@ import random
 import numpy as np
 import librosa
 from scipy.ndimage import uniform_filter1d
+from phrase_timing import fit_to_beats, resize_phrase
 
 
 def song_length(bpm, target_seconds=24):
@@ -104,26 +105,33 @@ def phrase_slots(music_beats, genre, patterns):
             yield pattern_index, slot, offset, beat, ending
 
 
-def plan_phrases(phrases, sr, bpm, music_beats, genre, patterns, chord_at, scale, seed):
+def plan_phrases(phrases, sr, bpm, music_beats, genre, patterns, chord_at, scale, seed, *, reference_bpm=None):
     rng = random.Random(seed)
     beat_seconds = 60 / bpm
+    lead_in = max((phrase['onset']/sr for phrase in phrases),default=0)
+    timings = [fit_to_beats(p,sr,bpm,reference_bpm or bpm,lead_in) for p in phrases]
     motif, plan = {}, []
-    next_free, last_index, last_pitch = 0.0, None, None
+    next_beat, previous_end, last_index, last_pitch = 0.0, 0.0, None, None
     for pattern_index, slot, offset, beat, ending in phrase_slots(music_beats, genre, patterns):
         time = beat * beat_seconds
-        time += .015 if genre in ('lofi', 'rb') else rng.uniform(-.006, .006)
-        if time < next_free:
+        # Groove offsets are already in phrase_slots. Align the audible onset
+        # to that grid and keep its allocation in beats when tempo changes.
+        if beat < next_beat-1e-8:
             continue
         targets = chord_at(beat) if ending or offset % 1 == 0 else scale
         pcs = {note % 12 for note in targets}
         choices = []
         for index, phrase in enumerate(phrases):
+            timing = timings[index]
             shift = gentle_shift(phrase['pitch'], targets)
             pitch = phrase['pitch'] + shift
-            remaining = (len(phrase['clip']) - phrase['onset']) / sr
-            if time + remaining > music_beats * beat_seconds + .3:
+            remaining = (timing['samples'] - timing['onset']) / sr
+            if time-timing['onset']/sr < previous_end+.02:
+                continue
+            if time + remaining > music_beats * beat_seconds:
                 continue
             score = pitch_distance(pitch, pcs) * 3 + abs(shift) * .2
+            score += abs(math.log(timing['body_rate']))*.4
             score += .9 if index == last_index and len(phrases) > 1 else 0
             score += min(abs(pitch - last_pitch), 12) * .06 if last_pitch is not None else 0
             if motif.get((pattern_index, slot)) == index:
@@ -133,13 +141,14 @@ def plan_phrases(phrases, sr, bpm, music_beats, genre, patterns, chord_at, scale
             continue
         _, index, shift = min(choices)
         phrase = phrases[index]
+        timing = timings[index]
         motif.setdefault((pattern_index, slot), index)
         accent = 1.0 if offset % 2 == 0 else .88
         gain = accent * rng.uniform(.94, 1.02) * (.9 if ending else 1)
         plan.append({'time': time, 'index': index, 'shift': shift, 'gain': gain,
-                     'targets': tuple(sorted(pcs))})
-        # Wait for the natural tail. No 30% overlap between consecutive meows.
-        next_free = time + (len(phrase['clip']) - phrase['onset']) / sr + .075
+                     'targets': tuple(sorted(pcs)), 'beat':beat, **timing})
+        next_beat = beat+timing['beats']
+        previous_end = time+(timing['samples']-timing['onset'])/sr
         last_index, last_pitch = index, phrase['pitch'] + shift
     return plan
 
@@ -173,24 +182,24 @@ def arrangement_fit(phrases, plan, slot_count):
             'score': .5 * rhythm + .35 * pitch + .15 * variety}
 
 
-def arrange_voice(segments, sr, bpm, music_beats, total_samples, genre, patterns, chord_at, scale, seed):
+def arrange_voice(segments, sr, bpm, music_beats, total_samples, genre, patterns, chord_at, scale, seed, *, reference_bpm=None):
     phrases = prepare_phrases(segments, sr)
     track = np.zeros(total_samples)
     if not phrases:
         return track
-    plan = plan_phrases(phrases, sr, bpm, music_beats, genre, patterns, chord_at, scale, seed)
+    plan = plan_phrases(phrases, sr, bpm, music_beats, genre, patterns, chord_at, scale, seed,reference_bpm=reference_bpm)
     cache = {}
     for event in plan:
         phrase = phrases[event['index']]
-        key = event['index'], event['shift']
+        key = event['index'], event['shift'], event['samples']
         if key not in cache:
-            clip = phrase['clip']
+            clip = resize_phrase(phrase,sr,event['samples'])
             if event['shift'] and len(clip) >= 1024:
                 clip = librosa.effects.pitch_shift(clip, sr=sr, n_steps=event['shift'],
                                                   n_fft=1024, hop_length=256)
             cache[key] = clip
         clip = cache[key]
-        start = int(event['time'] * sr) - phrase['onset']
+        start = round(event['time'] * sr) - event['onset']
         source_start = max(0, -start)
         start = max(0, start)
         count = min(len(clip) - source_start, total_samples - start)

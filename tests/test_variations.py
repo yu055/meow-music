@@ -31,7 +31,7 @@ class VariationTests(unittest.TestCase):
 
     def test_preview_and_full_use_identical_composition_before_the_excerpt_fade(self):
         snapshots=[]
-        def voice(segments,sr,bpm,beats,samples,genre,patterns,chord_at,scale,seed):
+        def voice(segments,sr,bpm,beats,samples,genre,patterns,chord_at,scale,seed,**kwargs):
             snapshots.append((beats,patterns,[chord_at(b)[:] for b in range(0,beats,4)],seed))
             return .1*np.sin(np.arange(samples)*.1)
         with patch('generate.arrange_voice',side_effect=voice), \

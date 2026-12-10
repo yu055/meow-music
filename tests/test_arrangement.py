@@ -64,12 +64,14 @@ class ArrangingTest(unittest.TestCase):
         self.assertGreater(segments[0][1], 1.4)
         self.assertLess(segments[0][1], segments[1][0])
 
-    def test_noise_estimate_does_not_assume_opening_meow_is_background(self):
-        audio = np.concatenate([np.ones(gen.SR)*.3, np.zeros(gen.SR)])
-        with patch('noisereduce.reduce_noise', side_effect=lambda **kw: kw['y']) as reduce:
-            gen.reduce_noise_gently(audio)
-        self.assertEqual(np.max(np.abs(reduce.call_args.kwargs['y_noise'])), 0)
-        self.assertLess(reduce.call_args.kwargs['prop_decrease'], .6)
+    def test_noise_cleanup_keeps_opening_call_and_reduces_background(self):
+        t=np.arange(2*gen.SR)/gen.SR
+        voice=np.where(t<.8,.12*np.sin(2*np.pi*620*t),0)
+        audio=voice+np.random.default_rng(4).normal(0,.003,len(t))
+        cleaned=gen.reduce_noise_gently(audio)
+        self.assertGreater(np.corrcoef(cleaned[:gen.SR//2],voice[:gen.SR//2])[0,1],.99)
+        quiet=t>1.2
+        self.assertLess(np.linalg.norm(cleaned[quiet]),np.linalg.norm(audio[quiet])*.5)
 
     def test_equal_timestamps_from_separate_files_keep_own_pitch(self):
         phrases = prepare_phrases([recording(60,ident=0),recording(79,ident=1)],gen.SR)
@@ -91,8 +93,8 @@ class ArrangingTest(unittest.TestCase):
             self.assertLessEqual(abs(event['shift']), 2)
         for before, after in zip(plan,plan[1:]):
             phrase = phrases[before['index']]
-            end = before['time']+(len(phrase['clip'])-phrase['onset'])/gen.SR
-            next_start = after['time']-phrases[after['index']]['onset']/gen.SR
+            end = before['time']+(before['samples']-before['onset'])/gen.SR
+            next_start = after['time']-after['onset']/gen.SR
             self.assertGreaterEqual(next_start, end-.03)
 
     def test_recording_position_does_not_change_arrangement_length_or_seed(self):
@@ -105,7 +107,7 @@ class ArrangingTest(unittest.TestCase):
             self.assertLessEqual(abs(duration - 1.4 - 24), 240/bpm + .001)
 
     def test_late_source_timestamp_does_not_make_a_two_minute_song(self):
-        def silent_voice(segments, sr, bpm, beats, samples, *args):
+        def silent_voice(segments, sr, bpm, beats, samples, *args, **kwargs):
             return np.zeros(samples)
         with patch('generate.arrange_voice',side_effect=silent_voice), \
              patch('generate.generate_backing',return_value=np.zeros(1)), \
@@ -126,7 +128,7 @@ class ArrangingTest(unittest.TestCase):
         self.assertTrue(all(0<=note[3]<32 for note in midi.notes))
 
     def test_short_audition_keeps_complete_bars_and_tail_without_changing_full_song_length(self):
-        with patch('generate.arrange_voice',side_effect=lambda segments,sr,bpm,beats,samples,*args: np.zeros(samples)), \
+        with patch('generate.arrange_voice',side_effect=lambda segments,sr,bpm,beats,samples,*args,**kwargs: np.zeros(samples)), \
              patch('generate.generate_backing',return_value=np.zeros(1)), \
              patch('generate.sf.write'), patch('generate.subprocess.run'):
             preview = gen.render_from_segments([recording()],'rock','unused.mp3',target_duration=12)

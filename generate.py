@@ -18,6 +18,7 @@ from scipy.ndimage import uniform_filter1d
 from arrangement import (arrange_voice, song_length, source_seed, ExpressiveMidi, mix_tracks,
                          prepare_phrases, plan_phrases, phrase_slots, arrangement_fit, preview_excerpt)
 from variations import progression_degrees, voice_patterns, backing_texture
+from denoise import clean_recording
 
 # === 配置 ===
 SOUNDFONT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "GeneralUser-GS.sf2")
@@ -574,21 +575,8 @@ def generate_backing(duration, sr, music_beats=None, seed=0):
 
 
 def reduce_noise_gently(audio):
-    """Use an actually quiet interval, never assume the first second is noise."""
-    import noisereduce as nr
-    window = min(len(audio), int(.25 * SR))
-    if window < 512:
-        return audio
-    energy = uniform_filter1d(np.asarray(audio, dtype=float) ** 2, window)
-    valid = energy[window//2:len(audio)-window//2] if len(audio) > window else energy
-    if not len(valid) or np.max(energy) < 1e-10:
-        return audio
-    index = int(np.argmin(valid))
-    # With no quiet stretch, retain the sample instead of stripping its voice.
-    if float(valid[index]) > max(1e-10, float(np.percentile(energy, 85)) * .18):
-        return audio
-    noise = audio[index:index+window]
-    return nr.reduce_noise(y=audio, sr=SR, y_noise=noise, stationary=True, prop_decrease=.45)
+    """Remove measured background/rumble while retaining complete cat calls."""
+    return clean_recording(audio, SR)
 
 
 def analyze_files(input_paths):
@@ -654,7 +642,8 @@ def _render_from_segments(segments, genre_key, out_path, *, bpm=None,
     out_samples = int(round(out_dur * SR))
     seed = source_seed(segments, genre_key, SR, variation)
     cat_track = arrange_voice(segments, SR, BPM, music_beats, out_samples, genre_key,
-                              voice_patterns(genre_key, variation), _chord_at, scale, seed)
+                              voice_patterns(genre_key, variation), _chord_at, scale, seed,
+                              reference_bpm=GENRES[genre_key]['bpm'])
     backing = generate_backing(out_dur, SR, music_beats, seed)
     backing = np.pad(backing, (0, max(0, out_samples - len(backing))))[:out_samples]
     mixed = mix_tracks(cat_track, backing, SR, accompaniment_volume, voice_volume)
