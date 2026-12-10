@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Anton&family=Noto+Sans+SC:wght@900&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
-<link rel="stylesheet" href="styles.css?v=cover-atlas-09167b1c78bb">
+<link rel="stylesheet" href="styles.css?v=paw-pivot-1">
 </head>
 <body>
 <main class="showcase">
@@ -152,7 +152,8 @@
 <script src="vendor/qrcode.js"></script>
 <script src="share-reflection.js?v=0352400bbe33" defer></script>
 <script src="clip-preview.js?v=note-preview-1" defer></script>
-<script src="ui.js?v=style-recommendations-2" defer></script>
+<script src="style-preview.js?v=arrangement-variations-1" defer></script>
+<script src="ui.js?v=continuous-score-1" defer></script>
 
 <!-- Backend wiring (runs after ui.js initialises MeowMusicUI) -->
 <script>
@@ -186,11 +187,17 @@ window.addEventListener('DOMContentLoaded', function() {
   });
   const main    = new Audio();
   let sessionId  = null;
+  let downloading = false;
+  const stylePreview = new MeowStylePreview({
+    onState: status => MeowMusicUI.setPreview(status),
+    onError: message => MeowMusicUI.toast(message),
+  });
 
   MeowMusicUI.onAction(async ({ type, ...payload }) => {
     switch (type) {
 
       case 'analyze': {
+        stylePreview.setSession(null);
         preview.setClips([]);
         MeowMusicUI.setLoading({ kind: 'analyze', stage: 0 });
         try {
@@ -198,6 +205,7 @@ window.addEventListener('DOMContentLoaded', function() {
           payload.files.forEach(f => f.file && fd.append('files', f.file));
           const up = await api('/upload', { method: 'POST', body: fd });
           sessionId = up.session_id;
+          stylePreview.setSession(sessionId);
 
           MeowMusicUI.setLoading({ kind: 'analyze', stage: 1 });
           const res = await api('/analyze/' + sessionId, { method: 'POST' });
@@ -239,6 +247,7 @@ window.addEventListener('DOMContentLoaded', function() {
       }
 
       case 'preview-clip':
+        stylePreview.stop();
         preview.play(payload.clip.id);
         break;
       case 'stop-preview':
@@ -252,19 +261,35 @@ window.addEventListener('DOMContentLoaded', function() {
         break;
       case 'files-change':
         preview.setClips([]);
+        stylePreview.setSession(null);
+        break;
+
+      case 'preview-style':
+        preview.stop();
+        main.pause();
+        stylePreview.play(payload);
+        break;
+      case 'stop-style-preview':
+        stylePreview.stop();
+        break;
+      case 'settings-change':
+        stylePreview.update({...payload, clips:MeowMusicUI.getState().clips});
         break;
 
       case 'generate': {
+        stylePreview.stop();
         MeowMusicUI.setLoading({ kind: 'compose', stage: 0 });
         try {
-          const keep = payload.clips.map(c => c.id).join(',');
-          const params = new URLSearchParams({genre: payload.style==='rnb'?'rb':payload.style, keep, bpm:payload.bpm, accompaniment_volume:payload.accompanimentVolume, voice_volume:payload.voiceVolume});
+          const {style,...composition} = stylePreview.normalize(payload);
+          const params = new URLSearchParams(composition);
           const res  = await api(
             '/generate/' + sessionId + '?' + params,
             { method: 'POST' }
           );
           main.src = res.mp3_url + '?t=' + Date.now();
           main.load();
+          // A successful work completes this version; the next creation gets a new one.
+          stylePreview.advance(payload.style,composition.variation);
           const sm = STYLE_META[payload.style] || {};
           MeowMusicUI.setData({
             work: {
@@ -272,6 +297,7 @@ window.addEventListener('DOMContentLoaded', function() {
               style:    payload.style,
               bpm:      res.bpm ?? payload.bpm,
               audioUrl: res.mp3_url,
+              variation: res.variation ?? composition.variation,
             }
           });
           MeowMusicUI.setPlayback({ playing: false, currentTime: 0, duration: res.duration });
@@ -296,11 +322,41 @@ window.addEventListener('DOMContentLoaded', function() {
         break;
       }
 
-      case 'restart': {
-        main.currentTime = 0;
-        main.play()
-          .then(() => MeowMusicUI.setPlayback({ playing: true, currentTime: 0, duration: main.duration }))
-          .catch(() => {});
+      case 'download-audio': {
+        const work = payload.work;
+        if (downloading) break;
+        if (!work?.audioUrl) { MeowMusicUI.toast('请先生成音乐'); break; }
+        downloading = true;
+        MeowMusicUI.setDownload({busy:true});
+        try {
+          // Download the finished work, independently of the audition/player state.
+          const response = await fetch(work.audioUrl);
+          if (!response.ok) throw new Error('音乐文件暂时无法下载');
+          const blob = await response.blob();
+          if (!blob.size || (blob.type && !/^(audio\/|application\/octet-stream)/i.test(blob.type))) {
+            throw new Error('音乐文件暂时无法下载');
+          }
+          const name = String(work.name || '小猫').replace(/[<>:"/\\|?*\u0000-\u001f\u007f]/g, '').trim().slice(0,40) || '小猫';
+          const style = STYLE_META[work.style]?.name || '音乐';
+          const filename = name + '-' + style + '-MEOW-MUSIC.mp3';
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement('a');
+          try {
+            link.href = url; link.download = filename; link.hidden = true;
+            document.body.appendChild(link);
+            link.click();
+          } finally {
+            link.remove();
+            // Give mobile browsers enough time to consume the object URL.
+            setTimeout(() => URL.revokeObjectURL(url), 60000);
+          }
+          MeowMusicUI.toast('已发起 MP3 下载');
+        } catch (error) {
+          MeowMusicUI.toast('下载失败，请重试');
+        } finally {
+          downloading = false;
+          MeowMusicUI.setDownload({busy:false});
+        }
         break;
       }
 
@@ -317,8 +373,8 @@ window.addEventListener('DOMContentLoaded', function() {
     }
   });
 
-  window.addEventListener('pagehide', () => preview.stop());
-  document.addEventListener('visibilitychange', () => { if (document.hidden) preview.stop(); });
+  window.addEventListener('pagehide', () => { preview.stop(); stylePreview.stop(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { preview.stop(); stylePreview.stop(); } });
 
   main.addEventListener('timeupdate', () =>
     MeowMusicUI.setPlayback({ playing: !main.paused, currentTime: main.currentTime, duration: main.duration || 0 })

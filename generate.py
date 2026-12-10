@@ -16,7 +16,8 @@ import soundfile as sf
 from midiutil import MIDIFile
 from scipy.ndimage import uniform_filter1d
 from arrangement import (arrange_voice, song_length, source_seed, ExpressiveMidi, mix_tracks,
-                         prepare_phrases, plan_phrases, phrase_slots, arrangement_fit)
+                         prepare_phrases, plan_phrases, phrase_slots, arrangement_fit, preview_excerpt)
+from variations import progression_degrees, voice_patterns, backing_texture
 
 # === 配置 ===
 SOUNDFONT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "GeneralUser-GS.sf2")
@@ -76,10 +77,12 @@ CHORD_PROGRESSION = GENRES['folk']['chords']
 GENRE_KEY = 'folk'
 ENDING_BEAT = None
 ENDING_CHORD = None
+BACKING_TEXTURE = 0
 
 
 def apply_genre(key):
-    global BPM, BEATS_PER_CHORD, CHORD_PROGRESSION, GENRE_KEY, ENDING_BEAT, ENDING_CHORD
+    global BPM, BEATS_PER_CHORD, CHORD_PROGRESSION, GENRE_KEY, ENDING_BEAT, ENDING_CHORD, BACKING_TEXTURE
+    BACKING_TEXTURE = 0
     ENDING_BEAT = ENDING_CHORD = None
     g = GENRES[key]
     BPM, BEATS_PER_CHORD, CHORD_PROGRESSION, GENRE_KEY = g['bpm'], g['beats_per_chord'], g['chords'], key
@@ -108,7 +111,7 @@ def rank_genre_arrangements(segments):
     for key, g in GENRES.items():
         bpm = g['bpm']
         beats, _ = song_length(bpm, max(OUTPUT_DURATION, longest + 8 * 60 / bpm))
-        progression = build_generated_progression(key, events, announce=False)
+        progression = build_generated_progression(key, events, announce=False, variation=0)
         ending = [48 + tonic, 48 + tonic + (4 if mode == 'maj' else 3), 55 + tonic]
         if key == 'rock':
             ending = [48 + tonic, 55 + tonic, 60 + tonic]
@@ -118,7 +121,7 @@ def rank_genre_arrangements(segments):
                 return ending
             return progression[int(beat / g['beats_per_chord']) % len(progression)]
 
-        patterns = RHYTHM_PATTERNS[key]
+        patterns = voice_patterns(key, 0)
         plan = plan_phrases(phrases, SR, bpm, beats, key, patterns, chord_at, scale,
                             source_seed(segments, key, SR))
         slots = sum(1 for _ in phrase_slots(beats, key, patterns))
@@ -168,7 +171,7 @@ def detect_key(note_events):
     return best[1], best[2]
 
 
-def build_generated_progression(genre_key, note_events, *, announce=True):
+def build_generated_progression(genre_key, note_events, *, announce=True, variation=None):
     """按侦测出的调 + 风格级数模板，生成一条和弦走向（返回 MIDI 音符列表）"""
     tonic, mode = detect_key(note_events)
     scale = MAJOR_SCALE if mode == 'maj' else MINOR_SCALE
@@ -181,7 +184,9 @@ def build_generated_progression(genre_key, note_events, *, announce=True):
 
     tmpl = GENRE_DEGREES[genre_key]
     progression, romans = [], []
-    for d in tmpl['deg']:
+    degrees = tmpl['deg'] if variation is None else progression_degrees(
+        genre_key, variation, note_events, tonic, scale, tmpl['seventh'])
+    for d in degrees:
         idxs = [d, d + 2, d + 4] + ([d + 6] if tmpl['seventh'] else [])
         chord = [scale_midi[i] for i in idxs]
         if genre_key == 'rock':
@@ -336,7 +341,10 @@ def _chord_at(beat):
 
 def _piano_voicing(chord):
     # Compact voicings avoid parallel octave jumps when chord roots change.
-    return sorted(55 + (note - 55) % 12 for note in chord)
+    notes = sorted(55 + (note - 55) % 12 for note in chord)
+    if BACKING_TEXTURE == 1:
+        notes = notes[1:] + [notes[0]+12]
+    return notes
 
 
 def _jazz_backing(midi, total_beats):
@@ -346,12 +354,16 @@ def _jazz_backing(midi, total_beats):
     for bar in range(0, total_beats, 4):
         chord = _chord_at(bar)
         ending = bar >= total_beats - 4
-        hits = [(0, 3.6, 56)] if ending else [(0.67, .75, 48), (2, 1.0, 57), (3.67, .25, 42)]
+        grooves = ([(.67,.75,48),(2,1.0,57),(3.67,.25,42)],
+                   [(0,1.2,53),(1.67,.65,44),(3,.75,50)],
+                   [(.5,.5,46),(1.67,.5,52),(2.67,.8,48)])
+        hits = [(0, 3.6, 56)] if ending else grooves[BACKING_TEXTURE]
         for offset, length, velocity in hits:
             for i, note in enumerate(_piano_voicing(chord)):
                 midi.addNote(0, 0, note, bar + offset + i * .008, length, velocity - i * 2)
         bass = chord[0] - 12
-        bass_hits = [(0, bass)] if ending else [(0,bass), (1,bass+7), (2,bass+12), (3,bass+7)]
+        bass_hits = [(0, bass)] if ending else ([(0,bass),(1,chord[1]-12),(2,bass+7),(3,bass+12)]
+                    if BACKING_TEXTURE == 1 else [(0,bass), (1,bass+7), (2,bass+12), (3,bass+7)])
         for offset, note in bass_hits:
             midi.addNote(1, 1, note, bar + offset, 3.6 if ending else .87, 59 if offset == 0 else 48)
         if not ending:
@@ -361,24 +373,28 @@ def _jazz_backing(midi, total_beats):
 
 def _rock_backing(midi, total_beats):
     """Classic light rock: restrained overdrive power chords, bass, backbeat."""
-    midi.addProgramChange(0, 0, 0, 29)  # Overdriven electric guitar
+    midi.addProgramChange(0, 0, 0, 27 if BACKING_TEXTURE == 1 else 29)
     midi.addProgramChange(1, 1, 0, 33)  # Fingered electric bass
     for bar in range(0, total_beats, 4):
         chord = _chord_at(bar)
         root = 45 + (chord[0] - 45) % 12
         ending = bar >= total_beats - 4
-        hits = [(0,3.6,65)] if ending else [(0,.72,65),(.75,.23,45),(1.5,.4,53),(2,.7,63),(3.5,.38,49)]
+        grooves = ([(0,.72,65),(.75,.23,45),(1.5,.4,53),(2,.7,63),(3.5,.38,49)],
+                   [(0,1.35,63),(1.5,.3,48),(2,1.3,61),(3.5,.3,46)],
+                   [(0,.38,62),(.5,.3,46),(1.5,.4,54),(2.5,.4,59),(3,.65,50)])
+        hits = [(0,3.6,65)] if ending else grooves[BACKING_TEXTURE]
         for offset, length, velocity in hits:
             for i, note in enumerate([root, root+7, root+12]):
                 midi.addNote(0, 0, note, bar + offset + i * .012, length, velocity - i * 5)
-        bass_hits = [(0,3.6)] if ending else [(0,.85),(1,.7),(2,.85),(2.75,.3),(3.5,.4)]
+        bass_hits = [(0,3.6)] if ending else ([(0,1.5),(2,1.5)] if BACKING_TEXTURE == 1
+                    else [(0,.85),(1,.7),(2,.85),(2.75,.3),(3.5,.4)])
         for offset, length in bass_hits:
             midi.addNote(1, 1, root-12, bar + offset, length, 72 if offset % 2 == 0 else 61)
         if ending:
             midi.addNote(2, 9, 36, bar, .15, 80)
             midi.addNote(2, 9, 49, bar, .5, 51)
             continue
-        for offset in (0,2,2.5):
+        for offset in ((0,2,2.5),(0,1.5,2.5),(0,.75,2,3.5))[BACKING_TEXTURE]:
             midi.addNote(2, 9, 36, bar+offset, .13, 82 if offset % 2 == 0 else 59)
         for offset in (1,3):
             midi.addNote(2, 9, 38, bar+offset, .15, 76)
@@ -406,6 +422,23 @@ def _folk_backing(midi, total_beats):
         bass_root = max(40, root - 12)
         bass_fifth = max(40, fifth - 12)
 
+        if ENDING_BEAT is not None and t >= ENDING_BEAT:
+            for i,note in enumerate(chord):
+                midi.addNote(0,0,note,t+i*.02,3.5,55-i*4)
+            break
+        if BACKING_TEXTURE == 1:
+            picked = [bass_root,chord[1],fifth,chord[-1],bass_fifth,chord[1],fifth,chord[-1]]
+            for i,note in enumerate(picked):
+                midi.addNote(0,0,note,t+i*.5,.8,58 if i%4==0 else 43)
+            t += BEATS_PER_CHORD
+            continue
+        if BACKING_TEXTURE == 2:
+            midi.addNote(0,0,bass_root,t,1.1,62)
+            for offset,velocity in [(.5,44),(1.5,55),(2.5,45),(3,51)]:
+                strum(list(reversed(chord)) if offset%1 else chord,t+offset,velocity)
+            t += BEATS_PER_CHORD
+            continue
+
         if t < total_beats:
             midi.addNote(0, 0, bass_root, t, 0.72, 66)         # 1拍: 低音根音
         if t + 1.5 < total_beats:
@@ -423,14 +456,21 @@ def _folk_backing(midi, total_beats):
 def _rb_backing(midi, total_beats):
     """R&B: Rhodes 切分打点（1 / 1.75 / 2.5 / 3.75拍），单电钢"""
     midi.addProgramChange(0, 0, 0, 4)  # Electric Piano 1 (Rhodes)
+    midi.addProgramChange(1, 1, 0, 33)
 
     t = 0
     while t < total_beats:
         chord = _chord_at(t)
-        for off, vel in [(0, 72), (1.75, 60), (2.5, 65), (3.75, 58)]:
+        ending = ENDING_BEAT is not None and t >= ENDING_BEAT
+        grooves = ([(0,65),(1.75,53),(2.5,58),(3.75,48)],
+                   [(.5,56),(2,63),(3.25,48)],[(0,62),(1.5,52),(2.75,57)])
+        for off, vel in ([(0,60)] if ending else grooves[BACKING_TEXTURE]):
             if t + off < total_beats:
                 for i, n in enumerate(_piano_voicing(chord)):
-                    midi.addNote(0, 0, n, t + off + i*.006, .65, max(32, vel - i * 6))
+                    midi.addNote(0, 0, n, t + off + i*.006, 3.5 if ending else .8, max(32, vel - i * 6))
+        midi.addNote(1,1,chord[0]-12,t,3.5 if ending else 1.3,48)
+        if not ending:
+            midi.addNote(1,1,chord[0]-12,t+(2.5 if BACKING_TEXTURE == 1 else 2),1.0,42)
         t += BEATS_PER_CHORD
 
 
@@ -441,11 +481,19 @@ def _march_backing(midi, total_beats):
     t = 0
     while t < total_beats:
         chord = _chord_at(t)
+        ending = ENDING_BEAT is not None and t >= ENDING_BEAT
+        if ending:
+            for i,note in enumerate(chord):
+                midi.addNote(0,0,note,t,3.6,70-i*5)
+            break
+        dotted = ((1.45,1.5,.42),(.9,1,.85),(1.2,1.5,.42))[BACKING_TEXTURE]
         for i, n in enumerate(chord):
             if t < total_beats:
-                midi.addNote(0, 0, n, t, 1.45, max(48, 80 - i * 7))       # 附点4分
-            if t + 1.5 < total_beats:
-                midi.addNote(0, 0, n, t + 1.5, 0.42, max(38, 62 - i * 7)) # 8分
+                midi.addNote(0, 0, n, t, dotted[0], max(48, 80 - i * 7))
+            if t + dotted[1] < total_beats:
+                midi.addNote(0, 0, n, t + dotted[1], dotted[2], max(38, 62 - i * 7))
+        if BACKING_TEXTURE == 2:
+            midi.addNote(0,0,max(28,chord[0]-12),t,1.7,65)
         t += BEATS_PER_CHORD
 
 
@@ -457,8 +505,19 @@ def _lofi_backing(midi, total_beats):
     t = 0
     while t < total_beats:
         chord = _chord_at(t)
-        offsets = [0, 0.5 + SW, 1.0, 1.5 + SW]
-        for i, n in enumerate(chord[:4]):
+        if ENDING_BEAT is not None and t >= ENDING_BEAT:
+            for i,note in enumerate(_piano_voicing(chord)):
+                midi.addNote(0,0,note,t+i*.015,3.5,47-i*3)
+            break
+        if BACKING_TEXTURE == 1:
+            for offset,velocity in [(.5+SW,46),(2.5+SW,40)]:
+                for i,note in enumerate(_piano_voicing(chord)):
+                    midi.addNote(0,0,note,t+offset+i*.015,1.1,velocity-i*3)
+            t += BEATS_PER_CHORD
+            continue
+        offsets = [0, .5+SW, 1, 1.5+SW] if BACKING_TEXTURE == 0 else [.5+SW,1.5+SW,2,3]
+        notes = chord[:4] if BACKING_TEXTURE == 0 else list(reversed(chord[:4]))
+        for i, n in enumerate(notes):
             if t + offsets[i] < total_beats:
                 midi.addNote(0, 0, n, t + offsets[i], 0.45, 52 if i % 2 == 0 else 40)
         t += BEATS_PER_CHORD
@@ -474,8 +533,13 @@ def _classical_backing(midi, total_beats):
         root = chord[0]
         third = chord[1] if len(chord) > 1 else root + 4
         fifth = chord[2] if len(chord) > 2 else root + 7
-
-        alberti = [root - 12, fifth - 12, third - 12, fifth - 12]
+        if ENDING_BEAT is not None and t >= ENDING_BEAT:
+            for i,note in enumerate(chord):
+                midi.addNote(0,0,note,t+i*.012,3.6,55-i*4)
+            break
+        alberti = ([root-12,fifth-12,third-12,fifth-12],
+                   [root-12,third-12,fifth-12,root],
+                   [root,fifth-12,third-12,fifth-12])[BACKING_TEXTURE]
         for beat_off in range(min(BEATS_PER_CHORD, total_beats - t)):
             for j, note in enumerate(alberti):
                 nt = t + beat_off + j * 0.25
@@ -558,40 +622,45 @@ _RENDER_LOCK = threading.Lock()
 
 
 def render_from_segments(segments, genre_key, out_path, *, bpm=None,
-                         accompaniment_volume=60, voice_volume=100):
+                         accompaniment_volume=60, voice_volume=100, target_duration=OUTPUT_DURATION, variation=0):
     # The arranger uses global tempo/chords; keep each render's settings together.
     with _RENDER_LOCK:
         return _render_from_segments(segments, genre_key, out_path, bpm=bpm,
                                      accompaniment_volume=accompaniment_volume,
-                                     voice_volume=voice_volume)
+                                     voice_volume=voice_volume, target_duration=target_duration, variation=variation)
 
 
 def _render_from_segments(segments, genre_key, out_path, *, bpm=None,
-                          accompaniment_volume=60, voice_volume=100):
+                          accompaniment_volume=60, voice_volume=100, target_duration=OUTPUT_DURATION, variation=0):
     """用（已筛选的）segments 渲染一首 MP3 到 out_path，返回时长（秒）"""
-    global BPM, CHORD_PROGRESSION, ENDING_BEAT, ENDING_CHORD
+    global BPM, CHORD_PROGRESSION, ENDING_BEAT, ENDING_CHORD, BACKING_TEXTURE
     if not segments or genre_key not in GENRES:
         raise ValueError('A supported style and at least one meow are required')
     apply_genre(genre_key)
+    BACKING_TEXTURE = backing_texture(variation)
     if bpm is not None:
         BPM = float(bpm)
     all_events = [event for segment in segments for event in segment['events']]
-    CHORD_PROGRESSION = build_generated_progression(genre_key, all_events)
+    CHORD_PROGRESSION = build_generated_progression(genre_key, all_events, variation=variation)
     tonic, mode = detect_key(all_events)
     scale = [(tonic + note) % 12 for note in (MAJOR_SCALE if mode == 'maj' else MINOR_SCALE)]
     ENDING_CHORD = [48 + tonic, 48 + tonic + (4 if mode == 'maj' else 3), 55 + tonic]
     if genre_key == 'rock':
         ENDING_CHORD = [48 + tonic, 55 + tonic, 60 + tonic]
     longest_phrase = max(segment['end'] - segment['start'] for segment in segments)
-    music_beats, out_dur = song_length(BPM, max(OUTPUT_DURATION, longest_phrase + 8 * 60 / BPM))
+    # Auditions use the same full arrangement and ending as the saved track.
+    music_beats, out_dur = song_length(BPM, max(OUTPUT_DURATION, target_duration, longest_phrase + 8 * 60 / BPM))
     ENDING_BEAT = music_beats - 4
     out_samples = int(round(out_dur * SR))
-    seed = source_seed(segments, genre_key, SR)
+    seed = source_seed(segments, genre_key, SR, variation)
     cat_track = arrange_voice(segments, SR, BPM, music_beats, out_samples, genre_key,
-                              RHYTHM_PATTERNS[genre_key], _chord_at, scale, seed)
+                              voice_patterns(genre_key, variation), _chord_at, scale, seed)
     backing = generate_backing(out_dur, SR, music_beats, seed)
     backing = np.pad(backing, (0, max(0, out_samples - len(backing))))[:out_samples]
     mixed = mix_tracks(cat_track, backing, SR, accompaniment_volume, voice_volume)
+    if target_duration < OUTPUT_DURATION:
+        mixed = preview_excerpt(mixed, cat_track, SR, target_duration)
+        out_dur = len(mixed)/SR
     with tempfile.TemporaryDirectory(prefix='meow_mix_') as folder:
         wav_path = os.path.join(folder, 'mix.wav')
         sf.write(wav_path, mixed, SR)

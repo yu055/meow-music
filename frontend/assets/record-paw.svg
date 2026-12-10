@@ -1,9 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 220">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 256">
+  <!-- Full foreleg fits inside the canvas. Distal pivot: (227.13, 54.52). -->
   <defs>
     <path id="paw-silhouette" d="M42 520C45 424 57 283 62 228C66 201 57 186 47 168C35 146 14 122 18 101C21 78 41 73 65 83C62 61 64 36 78 24C94 9 115 15 129 37L132 42C148 24 174 19 188 32C204 46 203 68 199 82C223 72 244 86 246 108C248 130 231 151 219 170C207 190 202 204 203 228C204 291 211 421 223 520Z"/>
     <clipPath id="paw-clip"><use href="#paw-silhouette"/></clipPath>
   </defs>
-  <g id="paw-art" transform="translate(88 146) rotate(225) scale(.5) translate(-132 -126)">
+  <g id="paw-art" transform="translate(88 194) rotate(225) scale(.5) translate(-132 -126)">
     <use href="#paw-silhouette" fill="#ead5b3"/>
     <path d="M0 0H264V224C214 230 176 222 132 227C92 232 51 224 0 228Z" fill="#624b3d" clip-path="url(#paw-clip)"/>
     <use href="#paw-silhouette" fill="none" stroke="#211f22" stroke-width="7" stroke-linejoin="round"/>

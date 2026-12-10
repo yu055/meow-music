@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Anton&family=Noto+Sans+SC:wght@500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=cover-atlas-09167b1c78bb">
+<link rel="stylesheet" href="styles.css?v=paw-pivot-1">
 <style>
 .listen-shell{min-height:100svh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;padding:32px 22px calc(32px + env(safe-area-inset-bottom));background:radial-gradient(circle at 18% 12%,#fff 0 1px,transparent 2px) 0 0/32px 32px,#ebe7df}
 .listen-card{width:100%;max-width:360px;display:flex;flex-direction:column;align-items:stretch;padding:26px 22px 22px;border:2.5px solid var(--ink);border-radius:26px;background:var(--poster-color,var(--yellow));box-shadow:5px 6px 0 var(--ink)}
@@ -16,7 +16,7 @@
 .listen-title{font:30px/1.25 var(--heading);letter-spacing:-.5px;margin:10px 0 0;overflow-wrap:anywhere}
 .listen-record{position:relative;display:grid;place-items:center;margin:20px 0 6px;min-height:230px}
 .listen-record .record-stage{width:210px;height:210px}
-.listen-record{overflow:hidden}
+.listen-record{overflow:hidden;margin-inline:-22px;padding-inline:22px}
 .listen-record.is-playing .record{animation-play-state:running}
 .listen-controls{display:flex;justify-content:center;margin-top:8px}
 .listen-controls .play{width:64px;height:64px;display:grid;place-items:center;border:2.5px solid var(--ink);border-radius:50%;background:var(--cream);box-shadow:3px 3px 0 var(--ink);font-size:22px;line-height:1}
@@ -36,7 +36,7 @@
   <section class="listen-card" id="card">
     <span class="listen-kicker">MEOW MUSIC</span>
     <h1 class="listen-title" id="title">小猫的小曲</h1>
-    <div class="listen-record" id="record-wrap"><div class="record-stage"><div class="record"><div class="record-label has-cover"><img id="record-cover" src="assets/chaochao-conductor.svg" alt="小猫封面"></div></div><img class="record-paw" src="assets/record-paw.svg?v=22032a961ffa" alt="" aria-hidden="true" draggable="false"></div></div>
+    <div class="listen-record" id="record-wrap"><div class="record-stage"><div class="record"><div class="record-label has-cover"><img id="record-cover" src="assets/chaochao-conductor.svg" alt="小猫封面"></div></div><span class="record-arm" aria-hidden="true"><img class="record-paw" src="assets/record-paw.svg?v=paw-pivot-1" alt="" draggable="false"></span></div></div>
     <input class="scrubber listen-scrubber" id="scrubber" type="range" min="0" max="100" value="0" step="0.1" aria-label="播放进度" style="--progress:0%">
     <div class="times"><span id="cur">00:00</span><span id="dur">00:00</span></div>
     <div class="listen-controls"><button class="play" id="play" aria-label="播放"><svg class="ui-icon" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false" fill="currentColor" stroke="none" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5v14l11-7Z"/></svg></button></div>

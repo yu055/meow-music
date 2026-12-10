@@ -16,7 +16,7 @@ from typing import Optional
 import numpy as np
 import soundfile as sf
 from fastapi import FastAPI, UploadFile, File, HTTPException, Query
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from static_assets import FrontendStaticFiles
 from music_storage import MusicStorage, valid_session
 
@@ -114,7 +114,8 @@ def recommend(sid: str, keep: str = Query(...)):
 def generate(sid: str, genre: str, keep: str = "",
              bpm: Optional[float] = Query(None, ge=50, le=180),
              accompaniment_volume: float = Query(60, ge=0, le=100),
-             voice_volume: float = Query(100, ge=0, le=100)):
+             voice_volume: float = Query(100, ge=0, le=100),
+             variation: Optional[int] = Query(None, ge=0, le=2147483647)):
     """按选定风格生成成品。keep：保留的片段 id（逗号分隔），空=全部"""
     if MUSIC_STORAGE is None:
         raise HTTPException(503, "作品存储尚未配置，请稍后再试")
@@ -132,12 +133,13 @@ def generate(sid: str, genre: str, keep: str = "",
         raise HTTPException(422, "没有保留任何片段")
 
     effective_bpm = gen.GENRES[genre]['bpm'] if bpm is None else bpm
+    chosen_variation = _resolve_variation(sess, genre, variation)
     # Isolated render directory avoids overwriting files or sharing partial MP3s.
     with tempfile.TemporaryDirectory(prefix="meow_render_") as render_dir:
         out_path = os.path.join(render_dir, "render.mp3")
         duration = gen.render_from_segments(segments, genre, out_path, bpm=effective_bpm,
                                             accompaniment_volume=accompaniment_volume,
-                                            voice_volume=voice_volume)
+                                            voice_volume=voice_volume, variation=chosen_variation)
         if not os.path.isfile(out_path) or os.path.getsize(out_path) == 0:
             raise HTTPException(500, "生成失败")
         result = {
@@ -147,12 +149,55 @@ def generate(sid: str, genre: str, keep: str = "",
             "bpm": effective_bpm,
             "accompaniment_volume": accompaniment_volume,
             "voice_volume": voice_volume,
+            "variation": chosen_variation,
         }
         try:
             out_name = MUSIC_STORAGE.publish(out_path, sid, genre, result)
         except OSError as error:
             raise HTTPException(503, "作品保存失败，请稍后重试") from error
+    sess.setdefault('arrangement_variants', {})[genre] = (chosen_variation + 1) % 2147483648
     return {**result, "mp3_url": f"/media/{sid}/{out_name}"}
+
+
+def _resolve_variation(sess, genre, requested):
+    if requested is not None:
+        return requested
+    versions = sess.setdefault('arrangement_variants', {})
+    if genre not in versions:
+        versions[genre] = uuid.uuid4().int & 2147483647
+    return versions[genre]
+
+
+@app.post("/preview/{sid}")
+def style_preview(sid: str, genre: str, keep: str = Query(...),
+                  bpm: Optional[float] = Query(None, ge=50, le=180),
+                  accompaniment_volume: float = Query(60, ge=0, le=100),
+                  voice_volume: float = Query(100, ge=0, le=100),
+                  variation: Optional[int] = Query(None, ge=0, le=2147483647)):
+    """Short real arrangement for audition; never publish it as a saved work."""
+    sess = SESSIONS.get(sid)
+    if not sess or 'segments' not in sess:
+        raise HTTPException(404, "请先分析素材")
+    if genre not in gen.GENRES:
+        raise HTTPException(400, "未知风格")
+    if not re.fullmatch(r'[0-9]+(?:,[0-9]+)*', keep):
+        raise HTTPException(422, "请选择有效的猫叫片段")
+    ids = {int(value) for value in keep.split(',')}
+    segments = [segment for segment in sess['segments'] if segment['id'] in ids]
+    if not segments or ids != {segment['id'] for segment in segments}:
+        raise HTTPException(422, "猫叫片段已失效，请重新分析")
+    chosen_variation = _resolve_variation(sess, genre, variation)
+    with tempfile.TemporaryDirectory(prefix='meow_preview_') as folder:
+        output = Path(folder)/'preview.mp3'
+        gen.render_from_segments(segments, genre, str(output),
+                                 bpm=gen.GENRES[genre]['bpm'] if bpm is None else bpm,
+                                 accompaniment_volume=accompaniment_volume,
+                                 voice_volume=voice_volume, target_duration=12, variation=chosen_variation)
+        if not output.is_file() or output.stat().st_size == 0:
+            raise HTTPException(500, "试听生成失败，请重试")
+        audio = output.read_bytes()
+    return Response(audio, media_type='audio/mpeg', headers={'Cache-Control':'private, no-store',
+                    'X-Arrangement-Variation':str(chosen_variation)})
 
 
 

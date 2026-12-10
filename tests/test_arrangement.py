@@ -125,6 +125,16 @@ class ArrangingTest(unittest.TestCase):
         self.assertTrue(any(note[1]==0 and note[3]>=28 and note[4]>3 for note in midi.notes))
         self.assertTrue(all(0<=note[3]<32 for note in midi.notes))
 
+    def test_short_audition_keeps_complete_bars_and_tail_without_changing_full_song_length(self):
+        with patch('generate.arrange_voice',side_effect=lambda segments,sr,bpm,beats,samples,*args: np.zeros(samples)), \
+             patch('generate.generate_backing',return_value=np.zeros(1)), \
+             patch('generate.sf.write'), patch('generate.subprocess.run'):
+            preview = gen.render_from_segments([recording()],'rock','unused.mp3',target_duration=12)
+            full = gen.render_from_segments([recording()],'rock','unused.mp3')
+        self.assertAlmostEqual(preview,12)
+        self.assertAlmostEqual(full,song_length(118,24)[1])
+        self.assertLess(preview,full)
+
     def test_performance_is_repeatable_and_not_identical_every_bar(self):
         first, second = Notes(), Notes()
         for collector in [first,second]:

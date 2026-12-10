@@ -4,7 +4,7 @@
 const app=document.getElementById('app'),screen=document.getElementById('screen'),fileManager=document.getElementById('file-manager');
 if(!app||!screen)throw new Error('Missing MEOW MUSIC page shell');
 const state={view:'intro',files:[],clips:[],style:'jazz',styleSettings:Object.create(null),tempoOffset:0,accompanimentVolume:60,voiceVolume:100,playing:false,elapsed:0,duration:0,busy:false,previewing:null,previewingStyle:null,analyzed:false,checking:false,work:null,catName:'钞钞',scoreBpm:100,loadKind:'analyze',loadStage:0,onboardStep:0,onboardReached:false};
-let actionHandler=null,toastTimer,fileSequence=0,cancelNoteDrag=null,shareQRResizeObserver=null,shareReflection=null;
+let actionHandler=null,toastTimer,fileSequence=0,cancelNoteDrag=null,shareQRResizeObserver=null,shareReflection=null,stylePreviewLoading=false,audioDownloadBusy=false;
 const escapeHtml=v=>String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const clamp=(value,min,max)=>Math.max(min,Math.min(max,Number.isFinite(Number(value))?Number(value):min));
 const getStyle=id=>styles.find(s=>s.id===id)||styles[0],currentStyle=()=>getStyle(state.style);
@@ -70,7 +70,7 @@ function toast(message){clearTimeout(toastTimer);const el=document.getElementByI
 function clearToast(){clearTimeout(toastTimer);document.getElementById('toast').hidden=true;}
 function stopPlayback(){if(state.playing)emit('pause');state.playing=false;}
 function stopPreview(){emit('stop-preview');state.previewing=null;}
-function stopStylePreview(){if(state.previewingStyle)emit('stop-style-preview');state.previewingStyle=null;}
+function stopStylePreview(){if(state.previewingStyle)emit('stop-style-preview');state.previewingStyle=null;stylePreviewLoading=false;}
 function recommendations(){return styles.slice(0,4);}
 function formatTime(value){const seconds=Math.max(0,Math.floor(Number(value)||0));return String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0');}
 function formatFileSize(bytes){if(!Number.isFinite(bytes))return'';if(bytes<1024*1024)return Math.max(1,Math.round(bytes/1024))+' KB';return (bytes/(1024*1024)).toFixed(1)+' MB';}
@@ -223,11 +223,20 @@ function notePos(c,row){
  const top=76+row*150,p=staffPitch(foldPitch(c.pitch)),y=(top+72)-(p.degree-30)*9,middle=top+36,family=noteDuration(c);
  return {y,top,bottom:top+72,middle,sharp:p.sharp,asset:'note-'+family+(family==='whole'?'':y<=middle?'-down':'-up')};
 }
-function scorePage(clips,startIndex,rows){
- const height=rows===1?200:345;let lines='',ledger='';
- for(let row=0;row<rows;row++){const top=76+row*150;for(let l=0;l<5;l++)lines+='<path d="M15 '+(top+l*18)+'h305"/>';lines+='<path d="M320 '+top+'v72"/><text class="staff-clef" x="17" y="'+(top+70)+'" font-family="Georgia,\'Times New Roman\',serif" font-size="104" fill="#211f22">𝄞</text>';}
+function scorePage(clips,startIndex,rows,isLast){
+ const height=rows===1?200:345,isFirst=startIndex===0,left=isFirst?15:0,right=isLast?320:335;let lines='',ledger='';
+ for(let row=0;row<rows;row++){
+  const top=76+row*150;
+  // Adjacent scroll sections share continuous staff lines without inner bars.
+  for(let l=0;l<5;l++)lines+='<path d="M'+left+' '+(top+l*18)+'H'+right+'"/>';
+  if(isFirst){
+   lines+='<path class="staff-start" d="M15 '+top+'v72"/>';
+   lines+='<text class="staff-clef" x="17" y="'+(top+70)+'" font-family="Georgia,\'Times New Roman\',serif" font-size="104" fill="#211f22">𝄞</text>';
+  }
+  if(isLast)lines+='<path class="staff-end" d="M320 '+top+'v72"/>';
+ }
  const notesHtml=clips.map((c,k)=>{
-  const i=startIndex+k,row=Math.floor(k/3),x=86+(k%3)*96,p=notePos(c,row),playing=state.previewing===c.id;
+  const i=startIndex+k,row=Math.floor(k/3),x=(isFirst?86:54)+(k%3)*(isFirst?96:112),p=notePos(c,row),playing=state.previewing===c.id;
   if(p.y<p.top)for(let y=p.top-18;y>=p.y;y-=18)ledger+='<path d="M'+(x-20)+' '+y+'h40"/>';
   if(p.y>p.bottom)for(let y=p.bottom+18;y<=p.y;y+=18)ledger+='<path d="M'+(x-20)+' '+y+'h40"/>';
   // Crop the transparent SVG canvas; retain the original note-head position and scale.
@@ -241,8 +250,8 @@ function scorePage(clips,startIndex,rows){
  return '<div class="score-canvas" style="aspect-ratio:335 / '+height+'"><svg class="staff-lines" viewBox="0 0 335 '+height+'" aria-hidden="true"><g class="staff-rule">'+lines+'</g><g class="ledger-rule">'+ledger+'</g></svg>'+notesHtml+'</div>';
 }
 function scoreMarkup(){
- const PER=6,rows=state.clips.length>3?2:1,pages=[];
- for(let i=0;i<Math.max(1,Math.ceil(state.clips.length/PER));i++)pages.push(scorePage(state.clips.slice(i*PER,i*PER+PER),i*PER,rows));
+ const PER=6,rows=state.clips.length>3?2:1,pages=[],pageCount=Math.max(1,Math.ceil(state.clips.length/PER));
+ for(let i=0;i<pageCount;i++)pages.push(scorePage(state.clips.slice(i*PER,i*PER+PER),i*PER,rows,i===pageCount-1));
  return '<div class="score" aria-label="猫叫五线谱"><div class="score-track '+(pages.length>1?'scrollable':'')+'" tabindex="0" aria-label="'+(pages.length>1?'左右滑动查看猫叫音符':'猫叫音符')+'">'+pages.join('')+'</div></div>';
 }
 function lowMaterialHint(count){return count>0&&count<4?'<aside class="low-material-toast" role="status"><svg class="low-material-paw" viewBox="0 0 24 24" fill="none" stroke="#211f22" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+pawPaths+'</svg><div><strong>识别到的音符较少</strong><p>建议增加含有猫叫声的素材</p></div><button id="add-meows" class="add-meows">增加素材</button></aside>':'';}
@@ -266,7 +275,7 @@ function stylesView(){const list=recommendations();activateStyle(list.some(s=>s.
 
 function recordSceneMarkup(style){
  const asset=SHARE_CARDS[style.id]||'assets/chaochao-conductor.svg';
- return '<div class="record-scene"><div class="record-stage"><div class="record"><div class="record-label has-cover"><img src="'+escapeHtml(asset)+'" alt="'+escapeHtml(style.name)+'小猫封面"></div></div><img class="record-paw" src="assets/record-paw.svg?v=22032a961ffa" alt="" aria-hidden="true" draggable="false"></div></div>';
+ return '<div class="record-scene"><div class="record-stage"><div class="record"><div class="record-label has-cover"><img src="'+escapeHtml(asset)+'" alt="'+escapeHtml(style.name)+'小猫封面"></div></div><span class="record-arm" aria-hidden="true"><img class="record-paw" src="assets/record-paw.svg?v=paw-pivot-1" alt="" draggable="false"></span></div></div>';
 }
 function playerView(listener){const b=state.work,s=getStyle(b?.style||state.style),prog=state.duration?state.elapsed/state.duration*100:0;
  return '<section class="view player-view'+(state.playing?' is-playing':'')+(listener?' listener-view':'')+'">'+
@@ -274,7 +283,7 @@ function playerView(listener){const b=state.work,s=getStyle(b?.style||state.styl
   recordSceneMarkup(s)+
   '<input class="scrubber" type="range" id="scrubber" min="0" max="'+state.duration+'" value="'+state.elapsed+'" step=".1" aria-label="播放进度" style="--progress:'+prog+'%">'+
   '<div class="times"><span id="elapsed-time">'+formatTime(state.elapsed)+'</span><span id="duration-time">'+formatTime(state.duration)+'</span></div>'+
-  '<div class="player-controls"><button id="restart-track" aria-label="从头播放">'+iconRestart+'</button><button class="play" id="play-main" aria-label="'+(state.playing?'暂停':'播放')+'">'+(state.playing?iconPause:iconPlay)+'</button><button id="open-share" aria-label="分享">'+iconArrowUpRight+'</button></div>'+
+  '<div class="player-controls"><button id="download-audio" aria-label="下载 MP3" title="下载 MP3" '+(audioDownloadBusy||!b?.audioUrl?'disabled':'')+' aria-busy="'+audioDownloadBusy+'">'+iconDownload+'</button><button class="play" id="play-main" aria-label="'+(state.playing?'暂停':'播放')+'">'+(state.playing?iconPause:iconPlay)+'</button><button id="open-share" aria-label="分享">'+iconArrowUpRight+'</button></div>'+
   '<div class="bottom-actions">'+(listener?'<button class="pill-button" id="make-my-song">为我的猫制作 '+iconArrowUpRight+'</button>':'<button class="text-button" id="regenerate">重新生成</button>')+'</div></section>';}
 
 const SHARE_CARDS=Object.freeze({rock:'assets/share-cards/rock-art.jpg',folk:'assets/share-cards/folk-art.jpg',jazz:'assets/share-cards/jazz-art.jpg',march:'assets/share-cards/march-art.jpg'});
@@ -465,9 +474,10 @@ function updateClipPreview(){
 }
 function updateStyleCards(){
  document.querySelectorAll('[data-style]').forEach(button=>{
-  const id=button.dataset.style,playing=state.previewingStyle===id;button.classList.toggle('selected',state.style===id);button.classList.toggle('is-auditioning',playing);button.setAttribute('aria-pressed',String(state.style===id));
+  const id=button.dataset.style,active=state.previewingStyle===id,loading=active&&stylePreviewLoading,playing=active&&!loading;button.classList.toggle('selected',state.style===id);button.classList.toggle('is-auditioning',playing);button.setAttribute('aria-pressed',String(state.style===id));
+  button.setAttribute('aria-busy',String(loading));button.setAttribute('aria-label',getStyle(id).name+(loading?'，正在准备试听，点击取消':playing?'，正在试听，点击停止':'，点击试听'));
   const caption=button.querySelector('small');if(caption)caption.textContent=styleCaption(getStyle(id));
-  const ctrl=button.querySelector('.style-preview-control');if(ctrl)ctrl.innerHTML=playing?'<span class="audio-preview-icon"><i></i><i></i><i></i><i></i><i></i></span>':iconPlay;
+  const ctrl=button.querySelector('.style-preview-control');if(ctrl)ctrl.innerHTML=loading?'<svg class="style-preview-spinner" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M20 12a8 8 0 1 1-8-8" stroke-linecap="round"/></svg>':playing?'<span class="audio-preview-icon"><i></i><i></i><i></i><i></i><i></i></span>':iconPlay;
  });
 }
 function updateStyleControls(){
@@ -526,14 +536,14 @@ function wireView(){
  document.getElementById('choose-style')?.addEventListener('click',()=>emit('recommend-styles',{clips:state.clips.slice()}));
  // styles
  document.querySelectorAll('[data-style]').forEach(button=>button.addEventListener('click',()=>{
-  const id=button.dataset.style,wasPlaying=state.previewingStyle===id;stopStylePreview();activateStyle(id);updateStyleCards();updateStyleControls();emit('settings-change',settings());if(!wasPlaying)emit('preview-style',{...settings(),style:getStyle(id)});
+  const id=button.dataset.style,wasPlaying=state.previewingStyle===id;stopStylePreview();activateStyle(id);updateStyleCards();updateStyleControls();emit('settings-change',settings());if(!wasPlaying)emit('preview-style',{...settings(),style:getStyle(id),clips:state.clips.slice()});
  }));
  document.getElementById('generate-selected')?.addEventListener('click',()=>{if(!state.clips.length)return;stopStylePreview();emit('generate',{...settings(),clips:state.clips.slice(),files:state.files.slice()});});
  for(const [id,delta] of [['tempo-down',-5],['tempo-up',5]])document.getElementById(id)?.addEventListener('click',()=>{setStyleParameters({tempoOffset:state.tempoOffset+delta});updateStyleCards();updateStyleControls();emit('settings-change',settings());});
  for(const [id,key] of [['accompaniment','accompanimentVolume'],['voice','voiceVolume']])document.getElementById(id+'-volume')?.addEventListener('input',e=>{setStyleParameters({[key]:Number(e.target.value)});updateStyleControls();emit('settings-change',settings());});
  // player
  document.getElementById('play-main')?.addEventListener('click',()=>emit(state.playing?'pause':'play',{work:state.work}));
- document.getElementById('restart-track')?.addEventListener('click',()=>emit('restart',{time:0,work:state.work}));
+ document.getElementById('download-audio')?.addEventListener('click',()=>emit('download-audio',{work:state.work?{...state.work}:null}));
  document.getElementById('scrubber')?.addEventListener('input',e=>emit('seek',{time:Number(e.target.value),work:state.work}));
  document.getElementById('regenerate')?.addEventListener('click',()=>show('styles'));
  document.getElementById('open-share')?.addEventListener('click',()=>show('share'));
@@ -584,16 +594,21 @@ function setData(patch){
 function setPlayback({playing=state.playing,currentTime=state.elapsed,duration=state.duration}={}){
  state.playing=Boolean(playing);state.duration=Math.max(0,Number(duration)||0);state.elapsed=clamp(currentTime,0,state.duration);updatePlayer();
 }
-function setPreview({clipId=null,styleId=null}={}){
- state.previewing=clipId===null?null:String(clipId);state.previewingStyle=styleId===null?null:String(styleId);updateClipPreview();updateStyleCards();
+function setPreview({clipId=null,styleId=null,loading=false}={}){
+ state.previewing=clipId===null?null:String(clipId);state.previewingStyle=styleId===null?null:String(styleId);stylePreviewLoading=Boolean(styleId!==null&&loading);updateClipPreview();updateStyleCards();
 }
 function setLoading({kind='analyze',stage=0}={}){
  state.loadKind=kind==='compose'?'compose':'analyze';state.loadStage=clamp(stage,0,2);state.busy=true;render('loading',{force:true});
 }
+function setDownload({busy=false}={}){
+ audioDownloadBusy=Boolean(busy);
+ const button=document.getElementById('download-audio');
+ if(button){button.disabled=audioDownloadBusy||!state.work?.audioUrl;button.setAttribute('aria-busy',String(audioDownloadBusy));button.setAttribute('aria-label',audioDownloadBusy?'正在准备下载':'下载 MP3');}
+}
 window.addEventListener('hashchange',()=>{if(!state.busy&&!state.checking)show(routes.includes(location.hash.slice(1))?location.hash.slice(1):'intro');});
 window.MeowMusicUI=Object.freeze({
  onAction(handler){if(typeof handler!=='function')throw new Error('Action handler must be a function');actionHandler=handler;},
- setData,show,setPlayback,setPreview,setLoading,toast,
+ setData,show,setPlayback,setPreview,setLoading,setDownload,toast,
  getState(){return {...state,styleSettings:Object.fromEntries(Object.entries(state.styleSettings).map(([id,params])=>[id,{...params}])),files:state.files.slice(),clips:state.clips.map(c=>({...c})),styles:styles.map(s=>({...s})),work:state.work?{...state.work}:null};},
  createShareCard:shareBlob
 });

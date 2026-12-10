@@ -14,12 +14,32 @@ def song_length(bpm, target_seconds=24):
     return beats, beats * 60 / bpm + 1.4
 
 
-def source_seed(segments, genre, sr):
+def source_seed(segments, genre, sr, variation=0):
     digest = hashlib.sha256(genre.encode())
+    digest.update(str(int(variation)).encode())
     for segment in segments:
         clip = segment['audio'][int(segment['start'] * sr):int(segment['end'] * sr)]
         digest.update(np.asarray(clip, dtype=np.float32).tobytes())
     return int.from_bytes(digest.digest()[:8], 'little')
+
+
+def preview_excerpt(mixed, voice, sr, seconds):
+    """Take the opening of the same arrangement, ending in a gap after a full meow."""
+    wanted = min(len(mixed), int(round(seconds*sr)))
+    if wanted >= len(mixed):
+        return mixed
+    envelope = uniform_filter1d(np.abs(voice), max(1,int(.04*sr)))
+    quiet = envelope < max(1e-7,float(envelope.max())*.001)
+    # Only fade accompaniment in a quiet gap, never chop a currently sounding cat.
+    edges = np.diff(np.pad(quiet.astype(np.int8),(1,1)))
+    fade = max(1,int(.15*sr))
+    for begin,end in zip(np.flatnonzero(edges==1),np.flatnonzero(edges==-1)):
+        cut = max(wanted,int(begin)+fade)
+        if cut <= end:
+            excerpt = mixed[:cut].copy()
+            excerpt[-fade:] *= np.linspace(1,0,fade)**2
+            return excerpt
+    return mixed
 
 
 def prepare_phrases(segments, sr):
