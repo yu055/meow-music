@@ -152,7 +152,7 @@
 <script src="vendor/qrcode.js"></script>
 <script src="share-reflection.js?v=0352400bbe33" defer></script>
 <script src="clip-preview.js?v=note-preview-1" defer></script>
-<script src="ui.js?v=rock-arrangement-1" defer></script>
+<script src="ui.js?v=style-recommendations-2" defer></script>
 
 <!-- Backend wiring (runs after ui.js initialises MeowMusicUI) -->
 <script>
@@ -166,6 +166,13 @@ window.addEventListener('DOMContentLoaded', function() {
     classical:{name:'古典',  en:'CLASSICAL', icon:'note',   color:'#fff5de', bpm:84},
     march:   {name:'进行曲', en:'MARCH',     icon:'drum',   color:'#d44c43', bpm:120},
   };
+
+  // Scores are internal template heuristics, not percentages of musical quality.
+  const mapStyles = recommendations => recommendations.map(r => {
+    const id = r.key === 'rb' ? 'rnb' : r.key;
+    return { id, ...STYLE_META[id], bpm: r.bpm };
+  }).filter(s => s.name).slice(0, 4).map((s, index) => ({...s, recommended: index === 0}));
+  let recommending = false;
 
   const api = (p, o) => fetch(p, o).then(async r => {
     if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.status);
@@ -202,19 +209,31 @@ window.addEventListener('DOMContentLoaded', function() {
             pitch:  s.pitch,
             length: s.end - s.start,
           }));
-          const styles = res.recommendations
-            .map((r, index) => {
-              // The API uses rb; the player and existing share links use rnb.
-              const id = r.key === 'rb' ? 'rnb' : r.key;
-              return { id, ...STYLE_META[id], bpm: r.bpm, fit: Math.round(r.fit * 100), recommended: index === 0 };
-            })
-            .filter(s => s.name);
+          const styles = mapStyles(res.recommendations);
 
           MeowMusicUI.setData({ clips, styles });
           MeowMusicUI.show('review');
         } catch (e) {
           MeowMusicUI.show('upload');
           MeowMusicUI.toast('分析失败：' + e.message);
+        }
+        break;
+      }
+
+      case 'recommend-styles': {
+        if (recommending || !payload.clips.length) break;
+        recommending = true;
+        try {
+          const params = new URLSearchParams({keep: payload.clips.map(c => c.id).join(',')});
+          const res = await api('/recommend/' + sessionId + '?' + params, {method:'POST'});
+          const styles = mapStyles(res.recommendations);
+          if (!styles.length) throw new Error('没有可用的风格');
+          MeowMusicUI.setData({styles});
+          MeowMusicUI.show('styles');
+        } catch (e) {
+          MeowMusicUI.toast('推荐失败：' + e.message);
+        } finally {
+          recommending = false;
         }
         break;
       }

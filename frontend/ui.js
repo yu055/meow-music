@@ -18,7 +18,7 @@ function setStyleParameters(patch){
  Object.assign(state,params);
 }
 function styleBpm(style){return clamp(style.bpm+settingsForStyle(style.id).tempoOffset,50,180);}
-function styleCaption(style){return styleBpm(style)+' BPM'+(Number.isFinite(style.fit)?' · 适配度 '+style.fit+'%':'');}
+function styleCaption(style){return styleBpm(style)+' BPM';}
 function settings(){return {style:state.style,bpm:styleBpm(currentStyle()),...settingsForStyle()};}
 function shareLink(){
  const w=state.work||{},u=new URL(location.origin+'/listen.html');
@@ -71,7 +71,7 @@ function clearToast(){clearTimeout(toastTimer);document.getElementById('toast').
 function stopPlayback(){if(state.playing)emit('pause');state.playing=false;}
 function stopPreview(){emit('stop-preview');state.previewing=null;}
 function stopStylePreview(){if(state.previewingStyle)emit('stop-style-preview');state.previewingStyle=null;}
-function recommendations(){return styles;}
+function recommendations(){return styles.slice(0,4);}
 function formatTime(value){const seconds=Math.max(0,Math.floor(Number(value)||0));return String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0');}
 function formatFileSize(bytes){if(!Number.isFinite(bytes))return'';if(bytes<1024*1024)return Math.max(1,Math.round(bytes/1024))+' KB';return (bytes/(1024*1024)).toFixed(1)+' MB';}
 
@@ -523,7 +523,7 @@ function wireView(){
   if(!matchMedia('(prefers-reduced-motion: reduce)').matches)button.animate([{color:'var(--red)'},{color:'var(--red)'}],{duration:180});
   emit(state.previewing===clip.id?'stop-preview':'preview-clip',{clip});
  }));
- document.getElementById('choose-style')?.addEventListener('click',()=>show('styles'));
+ document.getElementById('choose-style')?.addEventListener('click',()=>emit('recommend-styles',{clips:state.clips.slice()}));
  // styles
  document.querySelectorAll('[data-style]').forEach(button=>button.addEventListener('click',()=>{
   const id=button.dataset.style,wasPlaying=state.previewingStyle===id;stopStylePreview();activateStyle(id);updateStyleCards();updateStyleControls();emit('settings-change',settings());if(!wasPlaying)emit('preview-style',{...settings(),style:getStyle(id)});

@@ -84,12 +84,30 @@ def analyze(sid: str):
         })
 
     sess["segments"] = segments      # 保留完整对象（含 audio/events）供渲染
-    recommendations = [
+    return {"segments": seg_out, "recommendations": _recommendation_output(recs)}
+
+
+def _recommendation_output(recs):
+    return [
         {"key": k, "label": gen.GENRES[k]["label"],
          "bpm": gen.GENRES[k]["bpm"], "fit": round(score, 2)}
         for k, score in recs
     ]
-    return {"segments": seg_out, "recommendations": recommendations}
+
+
+@app.post("/recommend/{sid}")
+def recommend(sid: str, keep: str = Query(...)):
+    """Re-rank the four choices using only the clips retained in review."""
+    sess = SESSIONS.get(sid)
+    if not sess or "segments" not in sess:
+        raise HTTPException(404, "请先分析素材")
+    if not re.fullmatch(r'[0-9]+(?:,[0-9]+)*', keep):
+        raise HTTPException(422, "请选择有效的猫叫片段")
+    ids = {int(value) for value in keep.split(',')}
+    segments = [segment for segment in sess['segments'] if segment['id'] in ids]
+    if not segments or ids != {segment['id'] for segment in segments}:
+        raise HTTPException(422, "猫叫片段已失效，请重新分析")
+    return {"recommendations": _recommendation_output(gen.recommend_genres(segments))}
 
 
 @app.post("/generate/{sid}")

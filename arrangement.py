@@ -52,7 +52,9 @@ def prepare_phrases(segments, sr):
         release = min(int(.035 * sr), len(clip) // 4)
         clip[:attack] *= np.linspace(0, 1, attack) ** 2
         clip[-release:] *= np.linspace(1, 0, release) ** 2
-        phrases.append({'clip': clip, 'pitch': pitch, 'onset': onset, 'source_id': segment['id']})
+        phrases.append({'clip': clip, 'pitch': pitch, 'onset': onset, 'source_id': segment['id'],
+                        'pitch_events': [(event['midi'], max(0, event['end'] - event['start']))
+                                         for event in events]})
     return phrases
 
 
@@ -66,12 +68,9 @@ def gentle_shift(pitch, targets):
     return min(range(-2, 3), key=lambda shift: (pitch_distance(pitch + shift, pcs), abs(shift)))
 
 
-def plan_phrases(phrases, sr, bpm, music_beats, genre, patterns, chord_at, scale, seed):
-    rng = random.Random(seed)
-    beat_seconds = 60 / bpm
+def phrase_slots(music_beats, genre, patterns):
+    """Shared rhythmic opportunities for rendering and recommendation dry runs."""
     bars = music_beats // 4
-    motif, plan = {}, []
-    next_free, last_index, last_pitch = 0.0, None, None
     for bar in range(1, bars):  # one bar of instrumental introduction
         ending = bar == bars - 1
         pattern_index = (bar - 1) % len(patterns)
@@ -82,37 +81,76 @@ def plan_phrases(phrases, sr, bpm, music_beats, genre, patterns, chord_at, scale
             swing = .17 if genre == 'jazz' else .14 if genre == 'lofi' else 0
             swung = offset + (swing if abs(offset % 1 - .5) < .01 else 0)
             beat = bar * 4 + swung
-            time = beat * beat_seconds
-            time += .015 if genre in ('lofi', 'rb') else rng.uniform(-.006, .006)
-            if time < next_free:
+            yield pattern_index, slot, offset, beat, ending
+
+
+def plan_phrases(phrases, sr, bpm, music_beats, genre, patterns, chord_at, scale, seed):
+    rng = random.Random(seed)
+    beat_seconds = 60 / bpm
+    motif, plan = {}, []
+    next_free, last_index, last_pitch = 0.0, None, None
+    for pattern_index, slot, offset, beat, ending in phrase_slots(music_beats, genre, patterns):
+        time = beat * beat_seconds
+        time += .015 if genre in ('lofi', 'rb') else rng.uniform(-.006, .006)
+        if time < next_free:
+            continue
+        targets = chord_at(beat) if ending or offset % 1 == 0 else scale
+        pcs = {note % 12 for note in targets}
+        choices = []
+        for index, phrase in enumerate(phrases):
+            shift = gentle_shift(phrase['pitch'], targets)
+            pitch = phrase['pitch'] + shift
+            remaining = (len(phrase['clip']) - phrase['onset']) / sr
+            if time + remaining > music_beats * beat_seconds + .3:
                 continue
-            targets = chord_at(beat) if ending or offset % 1 == 0 else scale
-            pcs = {note % 12 for note in targets}
-            choices = []
-            for index, phrase in enumerate(phrases):
-                shift = gentle_shift(phrase['pitch'], targets)
-                pitch = phrase['pitch'] + shift
-                remaining = (len(phrase['clip']) - phrase['onset']) / sr
-                if time + remaining > music_beats * beat_seconds + .3:
-                    continue
-                score = pitch_distance(pitch, pcs) * 3 + abs(shift) * .2
-                score += .9 if index == last_index and len(phrases) > 1 else 0
-                score += min(abs(pitch - last_pitch), 12) * .06 if last_pitch is not None else 0
-                if motif.get((pattern_index, slot)) == index:
-                    score -= .8  # repeat a recognizable motif, with room for answers
-                choices.append((score + rng.uniform(0, .08), index, shift))
-            if not choices:
-                continue
-            _, index, shift = min(choices)
-            phrase = phrases[index]
-            motif.setdefault((pattern_index, slot), index)
-            accent = 1.0 if offset % 2 == 0 else .88
-            gain = accent * rng.uniform(.94, 1.02) * (.9 if ending else 1)
-            plan.append({'time': time, 'index': index, 'shift': shift, 'gain': gain})
-            # Wait for the natural tail. No 30% overlap between consecutive meows.
-            next_free = time + (len(phrase['clip']) - phrase['onset']) / sr + .075
-            last_index, last_pitch = index, phrase['pitch'] + shift
+            score = pitch_distance(pitch, pcs) * 3 + abs(shift) * .2
+            score += .9 if index == last_index and len(phrases) > 1 else 0
+            score += min(abs(pitch - last_pitch), 12) * .06 if last_pitch is not None else 0
+            if motif.get((pattern_index, slot)) == index:
+                score -= .8  # repeat a recognizable motif, with room for answers
+            choices.append((score + rng.uniform(0, .08), index, shift))
+        if not choices:
+            continue
+        _, index, shift = min(choices)
+        phrase = phrases[index]
+        motif.setdefault((pattern_index, slot), index)
+        accent = 1.0 if offset % 2 == 0 else .88
+        gain = accent * rng.uniform(.94, 1.02) * (.9 if ending else 1)
+        plan.append({'time': time, 'index': index, 'shift': shift, 'gain': gain,
+                     'targets': tuple(sorted(pcs))})
+        # Wait for the natural tail. No 30% overlap between consecutive meows.
+        next_free = time + (len(phrase['clip']) - phrase['onset']) / sr + .075
+        last_index, last_pitch = index, phrase['pitch'] + shift
     return plan
+
+
+def arrangement_fit(phrases, plan, slot_count):
+    """Heuristic template compatibility, never a probability of sounding good.
+
+    Prefer retaining the template's rhythm without cutting tails, needing less
+    pitch correction, and using the available recordings instead of one loop.
+    Weights are product heuristics pending listening feedback, not learned data.
+    """
+    if not plan or not phrases or not slot_count:
+        return {'rhythm': 0.0, 'pitch': 0.0, 'variety': 0.0, 'score': 0.0}
+    rhythm = min(1.0, len(plan) / slot_count)
+    pitch_fits = []
+    for event in plan:
+        phrase = phrases[event['index']]
+        notes = phrase.get('pitch_events', [(phrase['pitch'], 1.0)])
+        weight = sum(duration for _, duration in notes)
+        distance = sum(pitch_distance(pitch + event['shift'], event['targets']) * duration
+                       for pitch, duration in notes) / max(weight, 1e-9)
+        pitch_fits.append(.7 * math.exp(-distance / 1.5)
+                          + .3 * math.exp(-abs(event['shift']) / 2))
+    pitch = float(np.mean(pitch_fits))
+    coverage = len({event['index'] for event in plan}) / min(len(phrases), len(plan))
+    # With a single source, repeating it is unavoidable and style-independent.
+    repeats = (sum(a['index'] == b['index'] for a, b in zip(plan, plan[1:]))
+               / max(1, len(plan) - 1)) if len(phrases) > 1 else 0.0
+    variety = .5 * coverage + .5 * (1 - repeats)
+    return {'rhythm': rhythm, 'pitch': pitch, 'variety': variety,
+            'score': .5 * rhythm + .35 * pitch + .15 * variety}
 
 
 def arrange_voice(segments, sr, bpm, music_beats, total_samples, genre, patterns, chord_at, scale, seed):

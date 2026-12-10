@@ -15,7 +15,8 @@ import librosa
 import soundfile as sf
 from midiutil import MIDIFile
 from scipy.ndimage import uniform_filter1d
-from arrangement import arrange_voice, song_length, source_seed, ExpressiveMidi, mix_tracks
+from arrangement import (arrange_voice, song_length, source_seed, ExpressiveMidi, mix_tracks,
+                         prepare_phrases, plan_phrases, phrase_slots, arrangement_fit)
 
 # === 配置 ===
 SOUNDFONT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "GeneralUser-GS.sf2")
@@ -29,49 +30,42 @@ GENRES = {
         'bpm': 118,
         'beats_per_chord': 4,
         'chords': [[48,55,60],[57,64,69],[53,60,65],[55,62,67]],
-        'preferred_dur': (0.20, 0.85),
     },
     'folk': {
         'label': '民谣',
         'bpm': 90,
         'beats_per_chord': 4,
         'chords': [[48,52,55],[55,59,62],[57,60,64],[53,57,60]],  # C G Am F
-        'preferred_dur': (0.25, 0.80),
     },
     'lofi': {
         'label': 'Lo-fi',
         'bpm': 75,
         'beats_per_chord': 4,
         'chords': [[60,64,67,71],[57,60,64,67],[52,55,59,62],[53,57,60,64]],  # Cmaj7 Am7 Em7 Fmaj7
-        'preferred_dur': (0.30, 0.90),
     },
     'rb': {
         'label': 'R&B',
         'bpm': 82,
         'beats_per_chord': 4,
         'chords': [[60,64,67,71],[57,60,64,67],[53,57,60,64],[55,59,62,65]],  # Cmaj7 Am7 Fmaj7 G7
-        'preferred_dur': (0.40, 1.20),
     },
     'jazz': {
         'label': '爵士',
         'bpm': 108,
         'beats_per_chord': 4,
         'chords': [[50,53,57,60],[55,59,62,65],[48,52,55,59],[57,60,64,67]],  # Dm7 G7 Cmaj7 Am7
-        'preferred_dur': (0.20, 0.60),
     },
     'classical': {
         'label': '古典小品',
         'bpm': 72,
         'beats_per_chord': 4,
         'chords': [[48,52,55],[57,60,64],[50,53,57],[55,59,62]],  # C Am Dm G
-        'preferred_dur': (0.30, 0.80),
     },
     'march': {
         'label': '进行曲',
         'bpm': 112,
         'beats_per_chord': 2,
         'chords': [[48,52,55],[53,57,60],[55,59,62],[48,52,55]],  # C F G C
-        'preferred_dur': (0.10, 0.40),
     },
 }
 
@@ -92,20 +86,44 @@ def apply_genre(key):
 
 
 def recommend_genres(segments, n=4):
-    """根据猫叫平均时长给风格打分，返回最适合的前 n 个"""
-    durations = [e - s for s, e, *_ in segments]
-    avg = float(np.mean(durations))
-    scores = []
+    """试排全部模板，仅返回前四种；分数用于排序，不表示听感概率。"""
+    ranked = rank_genre_arrangements(segments)
+    return [(key, detail['score']) for key, detail in ranked[:max(0, n)]]
+
+
+def rank_genre_arrangements(segments):
+    """Use the real phrase planner without synthesizing seven audio tracks.
+
+    All settings stay local: analysis must not change a concurrent render's
+    global tempo/chords. Compare templates at their default tempos.
+    """
+    phrases = prepare_phrases(segments, SR)
+    if not phrases:
+        return []
+    events = [event for segment in segments for event in segment['events']]
+    tonic, mode = detect_key(events)
+    scale = [(tonic + note) % 12 for note in (MAJOR_SCALE if mode == 'maj' else MINOR_SCALE)]
+    longest = max(len(phrase['clip']) / SR for phrase in phrases)
+    ranked = []
     for key, g in GENRES.items():
-        lo, hi = g['preferred_dur']
-        mid = (lo + hi) / 2
-        if lo <= avg <= hi:
-            score = 1.0 - abs(avg - mid) / (hi - lo + 1e-9)
-        else:
-            score = max(0.0, 1.0 - min(abs(avg - lo), abs(avg - hi)) * 3)
-        scores.append((key, score))
-    scores.sort(key=lambda x: -x[1])
-    return [(k, s) for k, s in scores[:n]]
+        bpm = g['bpm']
+        beats, _ = song_length(bpm, max(OUTPUT_DURATION, longest + 8 * 60 / bpm))
+        progression = build_generated_progression(key, events, announce=False)
+        ending = [48 + tonic, 48 + tonic + (4 if mode == 'maj' else 3), 55 + tonic]
+        if key == 'rock':
+            ending = [48 + tonic, 55 + tonic, 60 + tonic]
+
+        def chord_at(beat):
+            if beat >= beats - 4:
+                return ending
+            return progression[int(beat / g['beats_per_chord']) % len(progression)]
+
+        patterns = RHYTHM_PATTERNS[key]
+        plan = plan_phrases(phrases, SR, bpm, beats, key, patterns, chord_at, scale,
+                            source_seed(segments, key, SR))
+        slots = sum(1 for _ in phrase_slots(beats, key, patterns))
+        ranked.append((key, arrangement_fit(phrases, plan, slots)))
+    return sorted(ranked, key=lambda item: (-item[1]['score'], item[0]))
 
 
 # === 根据猫叫音高生成和弦走向 ===
@@ -150,7 +168,7 @@ def detect_key(note_events):
     return best[1], best[2]
 
 
-def build_generated_progression(genre_key, note_events):
+def build_generated_progression(genre_key, note_events, *, announce=True):
     """按侦测出的调 + 风格级数模板，生成一条和弦走向（返回 MIDI 音符列表）"""
     tonic, mode = detect_key(note_events)
     scale = MAJOR_SCALE if mode == 'maj' else MINOR_SCALE
@@ -173,7 +191,8 @@ def build_generated_progression(genre_key, note_events):
         romans.append(rn if mode == 'maj' else rn.lower())
 
     key_name = f"{PC_NAMES[tonic]} {'大调' if mode == 'maj' else '小调'}"
-    print(f"🎼 侦测调性：{key_name}　生成走向：{' - '.join(romans)}")
+    if announce:
+        print(f"🎼 侦测调性：{key_name}　生成走向：{' - '.join(romans)}")
     return progression
 
 
@@ -531,7 +550,7 @@ def analyze_files(input_paths):
 
     recs = []
     if segments:
-        recs = recommend_genres([(x['start'], x['end'], x['confidence']) for x in segments], n=len(GENRES))
+        recs = recommend_genres(segments)
     return segments, recs
 
 
@@ -603,9 +622,9 @@ def generate(input_paths, genre_key=None):
         print(f"   #{x['id']}  {x['start']:.2f}s-{x['end']:.2f}s  "
               f"{midi_to_name(x['pitch'])}（置信度 {x['confidence']:.2f}）")
 
-    print(f"\n🎵 风格推荐（按适配度排序）：")
+    print(f"\n🎵 风格推荐（按编排适配排序）：")
     for rank, (k, score) in enumerate(recommendations):
-        print(f"   {rank+1}. {GENRES[k]['label']}  {int(score*100)}%")
+        print(f"   {rank+1}. {GENRES[k]['label']}")
 
     if genre_key is None:
         genre_key = recommendations[0][0]

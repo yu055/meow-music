@@ -148,7 +148,7 @@ class ArrangingTest(unittest.TestCase):
         self.assertTrue(np.any(mix_tracks(voice,backing,gen.SR,60,0)))
 
     def test_all_styles_including_rock_are_available(self):
-        styles = gen.recommend_genres([(0,.5,1)],n=len(gen.GENRES))
+        styles = gen.recommend_genres([recording()],n=len(gen.GENRES))
         self.assertEqual(len(styles),7)
         self.assertIn('rock',[key for key,score in styles])
 
