@@ -68,7 +68,7 @@ def analyze(sid: str):
     sdir = _session_dir(sid)
     seg_out = []
     for x in segments:
-        # 切出该段预览 WAV（含检测时的 60ms padding 已在 start/end 内）
+        # 切出该段预览 WAV（检测时已保留较轻的起音和自然尾音）
         s, e = int(x["start"] * gen.SR), int(x["end"] * gen.SR)
         clip = x["audio"][s:min(e, len(x["audio"]))]
         wav_name = f"seg_{x['id']}.wav"

@@ -76,6 +76,7 @@ function formatTime(value){const seconds=Math.max(0,Math.floor(Number(value)||0)
 function formatFileSize(bytes){if(!Number.isFinite(bytes))return'';if(bytes<1024*1024)return Math.max(1,Math.round(bytes/1024))+' KB';return (bytes/(1024*1024)).toFixed(1)+' MB';}
 
 let styles=[
+ {id:'rock',name:'摇滚',en:'ROCK',bpm:118,icon:'guitar',color:'#c76358'},
  {id:'folk',name:'民谣',en:'FOLK',bpm:92,icon:'guitar',color:'#ffda85'},
  {id:'lofi',name:'Lo-fi',en:'LO-FI',bpm:72,icon:'cup',color:'#9290c4'},
  {id:'rnb',name:'R&B',en:'R&B',bpm:86,icon:'record',color:'#f6c2b7'},
@@ -257,7 +258,7 @@ function volumeControls(){return '<div class="volume-controls">'+[['accompanimen
 
 function stylesView(){const list=recommendations();activateStyle(list.some(s=>s.id===state.style)?state.style:list[0].id);
  return '<section class="view styles-view"><div class="style-list">'+list.map(s=>{
-  return '<button class="style-card '+(s.id===state.style?'selected':'')+'" style="--card-color:'+escapeHtml(s.color)+'" data-style="'+escapeHtml(s.id)+'" aria-pressed="'+(s.id===state.style)+'">'+styleIcon(s.icon)+'<span><strong>'+escapeHtml(s.name)+'</strong>'+(s.recommended||s.id==='jazz'?'<em>推荐</em>':'')+'<small>'+styleCaption(s)+'</small></span><i class="style-preview-control" aria-hidden="true">'+iconPlay+'</i></button>';
+  return '<button class="style-card '+(s.id===state.style?'selected':'')+'" style="--card-color:'+escapeHtml(s.color)+'" data-style="'+escapeHtml(s.id)+'" aria-pressed="'+(s.id===state.style)+'">'+styleIcon(s.icon)+'<span><strong>'+escapeHtml(s.name)+'</strong>'+(s.recommended?'<em>推荐</em>':'')+'<small>'+styleCaption(s)+'</small></span><i class="style-preview-control" aria-hidden="true">'+iconPlay+'</i></button>';
  }).join('')+'</div>'+
  '<div class="tempo"><span>速度</span><button id="tempo-down" aria-label="减慢五拍" '+(state.tempoOffset<=-20?'disabled':'')+'>'+iconMinus+'</button><output id="tempo-level">'+((state.tempoOffset>0?'+':'')+state.tempoOffset)+' BPM</output><button id="tempo-up" aria-label="加快五拍" '+(state.tempoOffset>=20?'disabled':'')+'>'+iconPlus+'</button></div>'+
  volumeControls()+

@@ -1,14 +1,12 @@
 #!/usr/bin/env python3
 """
-Meow Music Generator - 第一版测试脚本
+Meow Music Generator - 猫叫乐句与分风格编曲
 输入：包含猫叫声的音频/视频文件
-输出：output.mp3（猫叫旋律 + 弦乐伴奏）
+输出：MP3（完整猫叫乐句 + 分风格乐器伴奏）
 """
 
 import sys
 import os
-import math
-import random
 import subprocess
 import tempfile
 import threading
@@ -16,6 +14,8 @@ import numpy as np
 import librosa
 import soundfile as sf
 from midiutil import MIDIFile
+from scipy.ndimage import uniform_filter1d
+from arrangement import arrange_voice, song_length, source_seed, ExpressiveMidi, mix_tracks
 
 # === 配置 ===
 SOUNDFONT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "GeneralUser-GS.sf2")
@@ -24,6 +24,13 @@ OUTPUT_DURATION = 24  # 秒
 
 # 风格配置表：每种风格定义完整的音乐参数
 GENRES = {
+    'rock': {
+        'label': '摇滚',
+        'bpm': 118,
+        'beats_per_chord': 4,
+        'chords': [[48,55,60],[57,64,69],[53,60,65],[55,62,67]],
+        'preferred_dur': (0.20, 0.85),
+    },
     'folk': {
         'label': '民谣',
         'bpm': 90,
@@ -73,10 +80,13 @@ BPM = 90
 BEATS_PER_CHORD = 4
 CHORD_PROGRESSION = GENRES['folk']['chords']
 GENRE_KEY = 'folk'
+ENDING_BEAT = None
+ENDING_CHORD = None
 
 
 def apply_genre(key):
-    global BPM, BEATS_PER_CHORD, CHORD_PROGRESSION, GENRE_KEY
+    global BPM, BEATS_PER_CHORD, CHORD_PROGRESSION, GENRE_KEY, ENDING_BEAT, ENDING_CHORD
+    ENDING_BEAT = ENDING_CHORD = None
     g = GENRES[key]
     BPM, BEATS_PER_CHORD, CHORD_PROGRESSION, GENRE_KEY = g['bpm'], g['beats_per_chord'], g['chords'], key
 
@@ -104,6 +114,7 @@ MINOR_SCALE = [0, 2, 3, 5, 7, 8, 10]  # natural minor
 
 # 每个风格的和声走向用「级数」表达（0=I, 1=ii, ... 6=vii），移调到任意调都保持性格
 GENRE_DEGREES = {
+    'rock':      {'deg': [0, 5, 3, 4], 'seventh': False},
     'folk':      {'deg': [0, 4, 5, 3], 'seventh': False},  # I  V  vi IV
     'lofi':      {'deg': [0, 5, 2, 3], 'seventh': True},    # I  vi iii IV
     'rb':        {'deg': [0, 5, 3, 4], 'seventh': True},    # I  vi IV V
@@ -120,7 +131,7 @@ def detect_key(note_events):
     """从猫叫音高分布侦测调性，返回 (tonic 0-11, mode 'maj'/'min')"""
     hist = [0.0] * 12
     for ev in note_events:
-        hist[ev['midi'] % 12] += 1
+        hist[ev['midi'] % 12] += max(.02, ev['end'] - ev['start'])
 
     best = None
     for tonic in range(12):
@@ -155,6 +166,8 @@ def build_generated_progression(genre_key, note_events):
     for d in tmpl['deg']:
         idxs = [d, d + 2, d + 4] + ([d + 6] if tmpl['seventh'] else [])
         chord = [scale_midi[i] for i in idxs]
+        if genre_key == 'rock':
+            chord = [chord[0], chord[0] + 7, chord[0] + 12]
         progression.append(chord)
         rn = ROMAN[d % 7]
         romans.append(rn if mode == 'maj' else rn.lower())
@@ -182,76 +195,56 @@ def nearest_chord_tone(midi_note, chord):
 
 
 def get_chord_at_time(t):
-    beat_dur = 60 / BPM
-    chord_dur = beat_dur * BEATS_PER_CHORD
-    progression_dur = chord_dur * len(CHORD_PROGRESSION)
-    idx = int((t % progression_dur) / chord_dur) % len(CHORD_PROGRESSION)
-    return CHORD_PROGRESSION[idx]
+    return _chord_at(t * BPM / 60)
 
 
 def detect_cat_segments(audio_clean, sr=SR):
-    """用频率能量检测猫叫片段，接受已降噪的 audio 数组，返回 [(start, end, confidence), ...]"""
-
-    # 猫叫主要频率范围：300～2000 Hz
-    # 用 STFT 提取频谱，只看这个频段的能量
-    hop = 512
-    n_fft = 2048
-    S = np.abs(librosa.stft(audio_clean, n_fft=n_fft, hop_length=hop))
-    freqs = librosa.fft_frequencies(sr=sr, n_fft=n_fft)
-
-    low, high = 300, 2000
-    band = (freqs >= low) & (freqs <= high)
-    band_energy = S[band, :].mean(axis=0)  # 每帧在该频段的平均能量
-
-    # 自适应阈值：均值 + 0.8 倍标准差（保留能量峰值段）
-    threshold = band_energy.mean() + 0.8 * band_energy.std()
-    active = band_energy > threshold
-
-    # 把连续激活帧合并成片段，合并间隔 < 0.3 秒的相邻段
-    times = librosa.frames_to_time(np.arange(len(active)), sr=sr, hop_length=hop)
-    MIN_SEG, MERGE_GAP = 0.1, 0.3
-
-    segments, in_seg, seg_start = [], False, 0.0
-    for i, (t, a) in enumerate(zip(times, active)):
-        if a and not in_seg:
-            in_seg, seg_start = True, t
-        elif not a and in_seg:
-            in_seg = False
-            if t - seg_start >= MIN_SEG:
-                segments.append([seg_start, t])
-
-    if in_seg:
-        if times[-1] - seg_start >= MIN_SEG:
-            segments.append([seg_start, times[-1]])
-
-    # 合并相邻片段
-    merged = []
-    for seg in segments:
-        if merged and seg[0] - merged[-1][1] < MERGE_GAP:
-            merged[-1][1] = seg[1]
-        else:
-            merged.append(seg)
-
-    # 计算每段置信度（该段能量 / 阈值，>1 表示超过阈值）
-    result = []
-    for s, e in merged:
-        s_frame = librosa.time_to_frames(s, sr=sr, hop_length=hop)
-        e_frame = librosa.time_to_frames(e, sr=sr, hop_length=hop)
-        conf = float(band_energy[s_frame:e_frame].mean() / threshold)
-        result.append((s, e, min(conf, 1.0)))
-
-    print(f"频率能量分析完成，检测阈值：{threshold:.4f}")
-
-    # 每段前后各补 60ms，捕捉自然音头和尾音
-    audio_dur = len(audio_clean) / sr
-    PAD = 0.06
-    padded = []
-    for s, e in merged:
-        padded.append((max(0.0, s - PAD), min(audio_dur, e + PAD)))
-    return [(s, e, min(float(band_energy[
-        librosa.time_to_frames(s, sr=sr, hop_length=hop):
-        librosa.time_to_frames(e, sr=sr, hop_length=hop)
-    ].mean() / threshold), 1.0)) for s, e in padded]
+    """Seed on strong cat-band energy; retain softer attacks and decaying tails."""
+    if len(audio_clean) < 512 or not np.isfinite(audio_clean).all():
+        return []
+    hop, n_fft = 256, 1024
+    spectrum = np.abs(librosa.stft(audio_clean, n_fft=n_fft, hop_length=hop))
+    frequencies = librosa.fft_frequencies(sr=sr, n_fft=n_fft)
+    energy = spectrum[(frequencies >= 250) & (frequencies <= 2500)].mean(axis=0)
+    energy = uniform_filter1d(energy, size=3)
+    floor, peak = float(np.percentile(energy, 15)), float(energy.max())
+    span = peak - floor
+    if peak < 1e-5 or span < max(1e-6, floor * .12):
+        return []
+    high = max(floor * 2.2, floor + .18 * span)
+    low = max(floor * 1.3, floor + .025 * span)
+    if high > peak:
+        return []
+    hold = max(1, int(.16 * sr / hop))
+    total_duration = len(audio_clean) / sr
+    intervals, cursor = [], 0
+    while cursor < len(energy):
+        if energy[cursor] < high:
+            cursor += 1
+            continue
+        start = cursor
+        while start > 0 and energy[start - 1] > low:
+            start -= 1
+        last_voice, quiet, end = cursor, 0, cursor
+        while end + 1 < len(energy):
+            end += 1
+            if energy[end] > low:
+                last_voice, quiet = end, 0
+            else:
+                quiet += 1
+                if quiet >= hold:
+                    break
+        stop = min(total_duration, (last_voice + 1) * hop / sr + .18)
+        begin = max(0, start * hop / sr - .08)
+        confidence = min(1.0, float(energy[cursor:last_voice + 1].max() / high))
+        if stop - begin >= .12:
+            if intervals and begin <= intervals[-1][1] + .16:
+                intervals[-1] = (intervals[-1][0], max(stop, intervals[-1][1]),
+                                  max(confidence, intervals[-1][2]))
+            else:
+                intervals.append((begin, stop, confidence))
+        cursor = end + 1
+    return intervals
 
 
 def extract_note_events(audio, sr, start, end):
@@ -302,25 +295,10 @@ def extract_note_events(audio, sr, start, end):
     return events
 
 
-def _pitch_class_dist(midi, chord):
-    """音高（按音级，忽略八度）到和弦任一和弦音的最小半音距离"""
-    pc = midi % 12
-    pcs = {c % 12 for c in chord}
-    return min(min((pc - cpc) % 12, (cpc - pc) % 12) for cpc in pcs)
-
-
-def _onset_offset(clip, sr):
-    """片段内第一个真正发声（起音）的样本位置，用于对齐拍点"""
-    if len(clip) == 0:
-        return 0
-    thr = (np.max(np.abs(clip)) + 1e-9) * 0.15
-    above = np.abs(clip) > thr
-    return int(np.argmax(above)) if above.any() else 0
-
-
 # 每个风格的落点节奏型（4拍小节内的拍偏移）。
 # 每项是 (乐句A, 乐句B)，奇偶小节交替 → 呼应/呼吸感；含切分(.5/.25/.75)与留白
 RHYTHM_PATTERNS = {
+    'rock':      ([0, 1.5, 2.5],     [0, 2, 3]),
     'jazz':      ([0, 1.5, 2.5, 3],  [0.5, 1, 2, 3.5]),   # swing 切分，密
     'folk':      ([0, 1, 2.5],       [0, 2, 3]),           # 中等，带一点弱拍
     'rb':        ([0, 1.75, 2.5],    [0.5, 2, 3.25]),      # 强切分
@@ -330,131 +308,66 @@ RHYTHM_PATTERNS = {
 }
 
 
-def build_cat_track(sr, segments, note_events, total_samples, output_duration):
-    """根据每段猫叫的自然音高智能排列：落点贴合当前和弦，并带上下起伏的旋律轮廓"""
-    phrases = []
-    for seg in segments:
-        seg_start, seg_end = seg[0], seg[1]
-        src_audio = seg[3] if len(seg) > 3 else None
-        evs = sorted(
-            [e for e in note_events if e['start'] >= seg_start - 0.1 and e['end'] <= seg_end + 0.1],
-            key=lambda e: e['start']
-        )
-        if evs and src_audio is not None:
-            s = int(seg_start * sr)
-            e = int(seg_end * sr)
-            clip = src_audio[s:min(e, len(src_audio))].copy()
-            phrases.append({
-                'duration': seg_end - seg_start,
-                'pitch': evs[0]['midi'],          # 代表音高：取第一个音
-                'clip': clip,
-                'onset': _onset_offset(clip, sr),  # 真实起音位置
-            })
-
-    if not phrases:
-        return np.zeros(total_samples)
-
-    beat_dur = 60.0 / BPM
-    BAR = 4  # 以 4 拍为一个节奏小节安排落点
-    patterns = RHYTHM_PATTERNS.get(GENRE_KEY, ([0, 2], [0, 2.5]))
-
-    # 按小节平铺节奏型，奇偶小节交替 → 乐句呼吸
-    candidates = []
-    b = 0
-    while b * BAR * beat_dur < output_duration - 0.5:
-        patt = patterns[b % len(patterns)]
-        for off in patt:
-            ct = (b * BAR + off) * beat_dur
-            if ct < output_duration - 0.3:
-                candidates.append(ct)
-        b += 1
-    candidates.sort()
-
-    placed = []
-    last_idx, last_pitch, want_up = -1, None, True
-    next_free = 0.0
-
-    for ct in candidates:
-        if ct < next_free:
-            continue  # 上一声还没放完 → 此处留白（休止）
-
-        chord = get_chord_at_time(ct)
-
-        # 1. 给每段打分：越贴近和弦音越好，紧跟上次的同一段加惩罚
-        scored = []
-        for idx, p in enumerate(phrases):
-            dist = _pitch_class_dist(p['pitch'], chord)
-            penalty = 3 if idx == last_idx else 0
-            scored.append((dist + penalty, idx, p['pitch']))
-
-        # 2. 取贴合度最好的一批候选
-        best = min(s[0] for s in scored)
-        cands = [s for s in scored if s[0] <= best + 1]
-
-        # 3. 旋律轮廓：相对上一个音，交替往上 / 往下走
-        if last_pitch is not None:
-            directed = [c for c in cands
-                        if (c[2] > last_pitch) == want_up and c[2] != last_pitch]
-            chosen = directed or cands
-        else:
-            chosen = cands
-
-        _, idx, pitch = random.choice(chosen)
-        p = phrases[idx]
-        placed.append((ct, p))
-
-        last_idx, last_pitch = idx, pitch
-        want_up = not want_up
-        next_free = ct + p['duration'] * 0.7   # 留一点交叠余量，疏密随音长自然变化
-
-    track = np.zeros(total_samples)
-
-    for place_time, phrase in placed:
-        seg = phrase['clip'].copy()
-        if len(seg) < 512:
-            continue
-
-        fade = min(int(0.08 * sr), len(seg) // 3)
-        seg[:fade]  *= np.hanning(fade * 2)[:fade]
-        seg[-fade:] *= np.hanning(fade * 2)[fade:]
-
-        # 按真实起音对齐拍点：起音落在 place_time，clip 的静音/淡入提前到拍点之前
-        dest_s = int(place_time * sr) - phrase['onset']
-        if dest_s < 0:
-            seg = seg[-dest_s:]
-            dest_s = 0
-        dest_e = min(dest_s + len(seg), total_samples)
-        track[dest_s:dest_e] += seg[:dest_e - dest_s]
-
-    return track
-
-
 def _chord_at(beat):
+    if ENDING_BEAT is not None and beat >= ENDING_BEAT:
+        return ENDING_CHORD
     ci = int(beat / BEATS_PER_CHORD) % len(CHORD_PROGRESSION)
     return CHORD_PROGRESSION[ci]
 
 
-def _jazz_backing(midi, total_beats):
-    """Jazz: swing 8分音符琶音，offbeat 延后产生摇摆感（单钢琴）"""
-    midi.addProgramChange(0, 0, 0, 0)  # Acoustic Grand Piano
-    SW = 0.17
+def _piano_voicing(chord):
+    # Compact voicings avoid parallel octave jumps when chord roots change.
+    return sorted(55 + (note - 55) % 12 for note in chord)
 
-    t = 0
-    while t < total_beats:
-        chord = _chord_at(t)
-        root = chord[0]
-        third = chord[1] if len(chord) > 1 else root + 4
-        fifth = chord[2] if len(chord) > 2 else root + 7
-        pattern = [
-            (0,        root,      68), (0.5 + SW, third,    52),
-            (1.0,      fifth,     58), (1.5 + SW, root+12,  50),
-            (2.0,      root,      64), (2.5 + SW, third,    50),
-            (3.0,      fifth,     56), (3.5 + SW, root+12,  48),
-        ]
-        for off, note, vel in pattern:
-            if t + off < total_beats:
-                midi.addNote(0, 0, note, t + off, 0.4, vel)
-        t += BEATS_PER_CHORD
+
+def _jazz_backing(midi, total_beats):
+    """Light piano comping, upright bass and quiet swung ride cymbal."""
+    midi.addProgramChange(0, 0, 0, 0)
+    midi.addProgramChange(1, 1, 0, 32)
+    for bar in range(0, total_beats, 4):
+        chord = _chord_at(bar)
+        ending = bar >= total_beats - 4
+        hits = [(0, 3.6, 56)] if ending else [(0.67, .75, 48), (2, 1.0, 57), (3.67, .25, 42)]
+        for offset, length, velocity in hits:
+            for i, note in enumerate(_piano_voicing(chord)):
+                midi.addNote(0, 0, note, bar + offset + i * .008, length, velocity - i * 2)
+        bass = chord[0] - 12
+        bass_hits = [(0, bass)] if ending else [(0,bass), (1,bass+7), (2,bass+12), (3,bass+7)]
+        for offset, note in bass_hits:
+            midi.addNote(1, 1, note, bar + offset, 3.6 if ending else .87, 59 if offset == 0 else 48)
+        if not ending:
+            for offset, velocity in [(0,35),(1,43),(1.67,28),(2,34),(3,43),(3.67,28)]:
+                midi.addNote(2, 9, 51, bar + offset, .12, velocity)
+
+
+def _rock_backing(midi, total_beats):
+    """Classic light rock: restrained overdrive power chords, bass, backbeat."""
+    midi.addProgramChange(0, 0, 0, 29)  # Overdriven electric guitar
+    midi.addProgramChange(1, 1, 0, 33)  # Fingered electric bass
+    for bar in range(0, total_beats, 4):
+        chord = _chord_at(bar)
+        root = 45 + (chord[0] - 45) % 12
+        ending = bar >= total_beats - 4
+        hits = [(0,3.6,65)] if ending else [(0,.72,65),(.75,.23,45),(1.5,.4,53),(2,.7,63),(3.5,.38,49)]
+        for offset, length, velocity in hits:
+            for i, note in enumerate([root, root+7, root+12]):
+                midi.addNote(0, 0, note, bar + offset + i * .012, length, velocity - i * 5)
+        bass_hits = [(0,3.6)] if ending else [(0,.85),(1,.7),(2,.85),(2.75,.3),(3.5,.4)]
+        for offset, length in bass_hits:
+            midi.addNote(1, 1, root-12, bar + offset, length, 72 if offset % 2 == 0 else 61)
+        if ending:
+            midi.addNote(2, 9, 36, bar, .15, 80)
+            midi.addNote(2, 9, 49, bar, .5, 51)
+            continue
+        for offset in (0,2,2.5):
+            midi.addNote(2, 9, 36, bar+offset, .13, 82 if offset % 2 == 0 else 59)
+        for offset in (1,3):
+            midi.addNote(2, 9, 38, bar+offset, .15, 76)
+        for step in range(8):
+            midi.addNote(2, 9, 42, bar+step*.5, .12, 42 if step % 2 == 0 else 29)
+        if bar and bar // 4 % 4 == 3:
+            midi.addNote(2, 9, 45, bar+3.5, .16, 51)
+            midi.addNote(2, 9, 47, bar+3.75, .16, 54)
 
 
 def _folk_backing(midi, total_beats):
@@ -484,8 +397,6 @@ def _folk_backing(midi, total_beats):
             midi.addNote(0, 0, bass_fifth, t + 3, 0.72, 62)    # 3拍: 低音5度
         if t + 3.5 < total_beats:
             strum(chord, t + 3.5, 52)                           # 3.5拍: 扫弦
-        if t + 4.5 < total_beats:
-            strum(chord, t + 4.5, 44)                           # 4.5拍: 扫弦
 
         t += BEATS_PER_CHORD
 
@@ -499,8 +410,8 @@ def _rb_backing(midi, total_beats):
         chord = _chord_at(t)
         for off, vel in [(0, 72), (1.75, 60), (2.5, 65), (3.75, 58)]:
             if t + off < total_beats:
-                for i, n in enumerate(chord):
-                    midi.addNote(0, 0, n, t + off, 0.4, max(38, vel - i * 6))
+                for i, n in enumerate(_piano_voicing(chord)):
+                    midi.addNote(0, 0, n, t + off + i*.006, .65, max(32, vel - i * 6))
         t += BEATS_PER_CHORD
 
 
@@ -555,54 +466,58 @@ def _classical_backing(midi, total_beats):
         t += BEATS_PER_CHORD
 
 
-def generate_backing(duration, sr):
-    """风格差异化伴奏：每种风格有独立节奏型、乐器编配、演奏方式"""
-    midi = MIDIFile(1)
+def generate_backing(duration, sr, music_beats=None, seed=0):
+    """Render complete musical bars, reserving the remaining output for decay."""
+    total_beats = music_beats or max(4, int(duration * BPM / 60 / 4) * 4)
+    midi = MIDIFile(3)
     midi.addTempo(0, 0, BPM)
-    total_beats = int(duration * BPM / 60) + 8
-
+    performance = ExpressiveMidi(midi, BPM, total_beats, seed)
     backing_fns = {
-        'jazz':      _jazz_backing,
-        'folk':      _folk_backing,
-        'rb':        _rb_backing,
-        'march':     _march_backing,
-        'lofi':      _lofi_backing,
+        'rock': _rock_backing, 'jazz': _jazz_backing, 'folk': _folk_backing,
+        'rb': _rb_backing, 'march': _march_backing, 'lofi': _lofi_backing,
         'classical': _classical_backing,
     }
-    backing_fns.get(GENRE_KEY, _lofi_backing)(midi, total_beats)
-
-    with tempfile.NamedTemporaryFile(suffix='.mid', delete=False) as f:
-        midi_path = f.name
-        midi.writeFile(f)
-
-    wav_path = midi_path.replace('.mid', '.wav')
-    subprocess.run(
-        ['fluidsynth', '-ni', '-F', wav_path, '-r', str(sr), SOUNDFONT, midi_path],
-        capture_output=True
-    )
-    os.unlink(midi_path)
-
-    if not os.path.exists(wav_path):
-        print("⚠️  FluidSynth 渲染失败，跳过伴奏")
-        return np.zeros(int(duration * sr))
-
-    backing, _ = librosa.load(wav_path, sr=sr, mono=True)
-    os.unlink(wav_path)
+    backing_fns[GENRE_KEY](performance, total_beats)
+    with tempfile.TemporaryDirectory(prefix='meow_backing_') as folder:
+        midi_path, wav_path = os.path.join(folder, 'backing.mid'), os.path.join(folder, 'backing.wav')
+        with open(midi_path, 'wb') as output:
+            midi.writeFile(output)
+        subprocess.run(
+            ['fluidsynth', '-ni', '-F', wav_path, '-r', str(sr), SOUNDFONT, midi_path],
+            capture_output=True, check=True, timeout=90,
+        )
+        backing, _ = librosa.load(wav_path, sr=sr, mono=True)
     return backing
+
+
+def reduce_noise_gently(audio):
+    """Use an actually quiet interval, never assume the first second is noise."""
+    import noisereduce as nr
+    window = min(len(audio), int(.25 * SR))
+    if window < 512:
+        return audio
+    energy = uniform_filter1d(np.asarray(audio, dtype=float) ** 2, window)
+    valid = energy[window//2:len(audio)-window//2] if len(audio) > window else energy
+    if not len(valid) or np.max(energy) < 1e-10:
+        return audio
+    index = int(np.argmin(valid))
+    # With no quiet stretch, retain the sample instead of stripping its voice.
+    if float(valid[index]) > max(1e-10, float(np.percentile(energy, 85)) * .18):
+        return audio
+    noise = audio[index:index+window]
+    return nr.reduce_noise(y=audio, sr=SR, y_noise=noise, stationary=True, prop_decrease=.45)
 
 
 def analyze_files(input_paths):
     """加载 + 降噪 + 检测猫叫 + 提取音高，返回 (segments, recommendations)。
     segments: [{id, start, end, confidence, pitch, events, audio}, ...]（audio 为降噪后整段）"""
-    import noisereduce as nr
     if isinstance(input_paths, str):
         input_paths = [input_paths]
 
     segments, sid = [], 0
     for path in input_paths:
         audio, _ = librosa.load(path, sr=SR, mono=True)
-        noise_sample = audio[:int(SR * 1.0)]
-        audio_clean = nr.reduce_noise(y=audio, sr=SR, y_noise=noise_sample, stationary=True)
+        audio_clean = reduce_noise_gently(audio)
         for s, e, c in detect_cat_segments(audio_clean):
             evs = extract_note_events(audio_clean, SR, s, e)
             if not evs:
@@ -616,7 +531,7 @@ def analyze_files(input_paths):
 
     recs = []
     if segments:
-        recs = recommend_genres([(x['start'], x['end'], x['confidence']) for x in segments])
+        recs = recommend_genres([(x['start'], x['end'], x['confidence']) for x in segments], n=len(GENRES))
     return segments, recs
 
 
@@ -635,44 +550,36 @@ def render_from_segments(segments, genre_key, out_path, *, bpm=None,
 def _render_from_segments(segments, genre_key, out_path, *, bpm=None,
                           accompaniment_volume=60, voice_volume=100):
     """用（已筛选的）segments 渲染一首 MP3 到 out_path，返回时长（秒）"""
-    global BPM, CHORD_PROGRESSION
+    global BPM, CHORD_PROGRESSION, ENDING_BEAT, ENDING_CHORD
+    if not segments or genre_key not in GENRES:
+        raise ValueError('A supported style and at least one meow are required')
     apply_genre(genre_key)
     if bpm is not None:
         BPM = float(bpm)
-
-    all_segments = [(x['start'], x['end'], x['confidence'], x['audio']) for x in segments]
-    all_events = []
-    for x in segments:
-        all_events.extend(x['events'])
-
+    all_events = [event for segment in segments for event in segment['events']]
     CHORD_PROGRESSION = build_generated_progression(genre_key, all_events)
-
-    max_end = max(x['end'] for x in segments)
-    out_dur = max(OUTPUT_DURATION, max_end + 3)
-    out_samples = int(out_dur * SR)
-
-    cat_track = build_cat_track(SR, all_segments, all_events, out_samples, out_dur)
-
-    backing = generate_backing(out_dur, SR)
-    if len(backing) < out_samples:
-        backing = np.pad(backing, (0, out_samples - len(backing)))
-    else:
-        backing = backing[:out_samples]
-
-    eps = 1e-8
-    cat_norm = cat_track / (np.max(np.abs(cat_track)) + eps) * 0.75 * (voice_volume / 100)
-    back_norm = backing / (np.max(np.abs(backing)) + eps) * 0.4 * (accompaniment_volume / 60)
-    mixed = cat_norm + back_norm
-    mixed = mixed * (0.9 / max(0.9, np.max(np.abs(mixed))))
-
-    wav_path = out_path.replace('.mp3', '.wav')
-    sf.write(wav_path, mixed, SR)
-    subprocess.run(
-        ['ffmpeg', '-y', '-i', wav_path, '-codec:a', 'libmp3lame', '-b:a', '192k', out_path],
-        capture_output=True, text=True
-    )
-    if os.path.exists(wav_path):
-        os.unlink(wav_path)
+    tonic, mode = detect_key(all_events)
+    scale = [(tonic + note) % 12 for note in (MAJOR_SCALE if mode == 'maj' else MINOR_SCALE)]
+    ENDING_CHORD = [48 + tonic, 48 + tonic + (4 if mode == 'maj' else 3), 55 + tonic]
+    if genre_key == 'rock':
+        ENDING_CHORD = [48 + tonic, 55 + tonic, 60 + tonic]
+    longest_phrase = max(segment['end'] - segment['start'] for segment in segments)
+    music_beats, out_dur = song_length(BPM, max(OUTPUT_DURATION, longest_phrase + 8 * 60 / BPM))
+    ENDING_BEAT = music_beats - 4
+    out_samples = int(round(out_dur * SR))
+    seed = source_seed(segments, genre_key, SR)
+    cat_track = arrange_voice(segments, SR, BPM, music_beats, out_samples, genre_key,
+                              RHYTHM_PATTERNS[genre_key], _chord_at, scale, seed)
+    backing = generate_backing(out_dur, SR, music_beats, seed)
+    backing = np.pad(backing, (0, max(0, out_samples - len(backing))))[:out_samples]
+    mixed = mix_tracks(cat_track, backing, SR, accompaniment_volume, voice_volume)
+    with tempfile.TemporaryDirectory(prefix='meow_mix_') as folder:
+        wav_path = os.path.join(folder, 'mix.wav')
+        sf.write(wav_path, mixed, SR)
+        subprocess.run(
+            ['ffmpeg', '-y', '-i', wav_path, '-codec:a', 'libmp3lame', '-b:a', '192k', out_path],
+            capture_output=True, text=True, check=True, timeout=90,
+        )
     return out_dur
 
 

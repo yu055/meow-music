@@ -152,12 +152,13 @@
 <script src="vendor/qrcode.js"></script>
 <script src="share-reflection.js?v=0352400bbe33" defer></script>
 <script src="clip-preview.js?v=note-preview-1" defer></script>
-<script src="ui.js?v=cover-atlas-09167b1c78bb" defer></script>
+<script src="ui.js?v=rock-arrangement-1" defer></script>
 
 <!-- Backend wiring (runs after ui.js initialises MeowMusicUI) -->
 <script>
 window.addEventListener('DOMContentLoaded', function() {
   const STYLE_META = {
+    rock:    {name:'摇滚',    en:'ROCK',      icon:'guitar', color:'#c76358', bpm:118},
     folk:    {name:'民谣',    en:'FOLK',      icon:'guitar', color:'#ffda85', bpm:92},
     lofi:    {name:'Lo-fi',  en:'LO-FI',     icon:'cup',    color:'#9290c4', bpm:72},
     rnb:     {name:'R&B',    en:'R&B',       icon:'record', color:'#f6c2b7', bpm:86},
@@ -202,10 +203,10 @@ window.addEventListener('DOMContentLoaded', function() {
             length: s.end - s.start,
           }));
           const styles = res.recommendations
-            .map(r => {
+            .map((r, index) => {
               // The API uses rb; the player and existing share links use rnb.
               const id = r.key === 'rb' ? 'rnb' : r.key;
-              return { id, ...STYLE_META[id], bpm: r.bpm, fit: Math.round(r.fit * 100) };
+              return { id, ...STYLE_META[id], bpm: r.bpm, fit: Math.round(r.fit * 100), recommended: index === 0 };
             })
             .filter(s => s.name);
 
