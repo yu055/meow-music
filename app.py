@@ -19,6 +19,7 @@ from fastapi import FastAPI, UploadFile, File, HTTPException, Query
 from fastapi.responses import FileResponse, Response
 from static_assets import FrontendStaticFiles
 from music_storage import MusicStorage, valid_session
+from preview_audio import level_review_clip
 
 import generate as gen
 
@@ -72,7 +73,7 @@ def analyze(sid: str):
         s, e = int(x["start"] * gen.SR), int(x["end"] * gen.SR)
         clip = x["audio"][s:min(e, len(x["audio"]))]
         wav_name = f"seg_{x['id']}.wav"
-        sf.write(os.path.join(sdir, wav_name), clip, gen.SR)
+        sf.write(os.path.join(sdir, wav_name), level_review_clip(clip), gen.SR)
         seg_out.append({
             "id": x["id"],
             "start": round(x["start"], 2),

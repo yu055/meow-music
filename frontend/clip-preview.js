@@ -6,29 +6,55 @@ class ClipPreview {
     this.env=environment;this.onStart=onStart;this.onStop=onStop;this.onError=onError;
     this.entries=new Map();this.context=null;this.source=null;this.current=null;
     this.serial=0;this.epoch=0;this.clock=0;this.disposed=false;this.contextAttempted=false;
+    const navigator=this.env.navigator;
+    // iOS Web Audio can advance silently under the silent switch or an
+    // interrupted audio session. Use its media playback route for review taps.
+    this.useMediaPlayback=/iPhone|iPad|iPod/i.test(navigator?.userAgent||'')
+      ||(navigator?.platform==='MacIntel'&&navigator?.maxTouchPoints>1);
   }
   getContext() {
+    if(this.useMediaPlayback)return null;
     if(!this.contextAttempted){
       this.contextAttempted=true;
       const Context=this.env.AudioContext||this.env.webkitAudioContext;
-      try{if(Context)this.context=new Context({latencyHint:'interactive'});}catch{}
+      try{if(Context){
+        this.context=new Context({latencyHint:'interactive'});
+        this.context.onstatechange=()=>{if(this.source&&this.context.state!=='running')this.stop();};
+      }}catch{}
     }
     return this.context;
   }
   setClips(clips) {
     this.stop();++this.epoch;
-    for(const entry of this.entries.values()){entry.abort?.abort();entry.audio?.pause();}
+    for(const entry of this.entries.values()){entry.abort?.abort();this.releaseAudio(entry);}
     this.entries.clear();
     for(const {id,url} of clips)if(url)this.entries.set(String(id),{id:String(id),url,buffer:null,promise:null,used:0,audio:null});
   }
   unlock() {
+    this.configureSession();
     const context=this.getContext();
     // The click handler retries resume; a touch-down may precede iOS user activation.
     try{if(context&&context.state!=='running')return Promise.resolve(context.resume()).catch(()=>{});}catch{}
     return Promise.resolve();
   }
+  configureSession() {
+    if(!this.useMediaPlayback)return;
+    try{const session=this.env.navigator?.audioSession;if(session)session.type='playback';}catch{}
+  }
+  releaseAudio(entry) {
+    const audio=entry.audio;if(!audio)return;
+    audio.onended=null;audio.onerror=null;audio.pause();
+    if(audio.removeAttribute){audio.removeAttribute('src');audio.load();}
+    entry.audio=null;
+  }
   prepareAudio(entry) {
-    if(!entry.audio){entry.audio=new this.env.Audio(entry.url);entry.audio.preload='auto';entry.audio.load();}
+    entry.used=++this.clock;
+    if(!entry.audio){
+      entry.audio=new this.env.Audio(entry.url);entry.audio.preload='auto';
+      entry.audio.muted=false;entry.audio.volume=1;
+      entry.audio.setAttribute?.('playsinline','');entry.audio.load();
+    }
+    this.prune();
     return entry.audio;
   }
   load(entry) {
@@ -51,6 +77,9 @@ class ClipPreview {
     const decoded=[...this.entries.values()].filter(entry=>entry.buffer).sort((a,b)=>a.used-b.used);
     const victims=decoded.filter(entry=>entry.id!==this.current);
     for(let excess=decoded.length-24;excess>0&&victims.length;excess--)victims.shift().buffer=null;
+    const media=[...this.entries.values()].filter(entry=>entry.audio).sort((a,b)=>a.used-b.used);
+    const mediaVictims=media.filter(entry=>entry.id!==this.current);
+    for(let excess=media.length-12;excess>0&&mediaVictims.length;excess--)this.releaseAudio(mediaVictims.shift());
   }
   warm(ids) {
     const epoch=this.epoch,queue=[...new Set(ids)].slice(0,12);
@@ -66,18 +95,27 @@ class ClipPreview {
     this.stop();
     const entry=this.entries.get(String(id));if(!entry||this.disposed)return Promise.resolve(false);
     const ticket=this.serial;this.current=entry.id;
+    this.configureSession();
     const context=this.getContext();
     const failed=()=>{if(ticket===this.serial){this.stop();this.onError();}return false;};
     if(!context){
-      const audio=this.prepareAudio(entry);audio.currentTime=0;
+      const audio=this.prepareAudio(entry);
+      try{audio.currentTime=0;}catch{}
+      audio.muted=false;audio.volume=1;
       audio.onended=()=>{if(ticket===this.serial)this.stop();};
+      audio.onerror=failed;
       // Call play in the tap gesture, before awaiting anything (mobile media policy).
-      try{return Promise.resolve(audio.play()).then(()=>{if(ticket!==this.serial)return false;this.onStart(entry.id);return true;},failed);}catch{return Promise.resolve(failed());}
+      try{return Promise.resolve(audio.play()).then(()=>{
+        if(ticket!==this.serial)return false;
+        if(audio.paused)return failed();
+        this.onStart(entry.id);return true;
+      },failed);}catch{return Promise.resolve(failed());}
     }
     let resumed;
     try{resumed=context.state==='running'?Promise.resolve():context.resume();}catch{return Promise.resolve(failed());}
     return Promise.all([resumed,this.load(entry)]).then(([,buffer])=>{
       if(ticket!==this.serial||this.disposed)return false;
+      if(context.state!=='running')return failed();
       const source=context.createBufferSource();source.buffer=buffer;source.connect(context.destination);
       source.onended=()=>{if(ticket===this.serial)this.stop();};
       this.source=source;source.start(0);this.onStart(entry.id);return true;
@@ -87,7 +125,7 @@ class ClipPreview {
     ++this.serial;
     if(this.source){this.source.onended=null;try{this.source.stop();}catch{}this.source.disconnect();this.source=null;}
     const audio=this.entries.get(this.current)?.audio;
-    if(audio){audio.onended=null;audio.pause();}
+    if(audio){audio.onended=null;audio.onerror=null;audio.pause();}
     if(this.current!==null){this.current=null;this.onStop();}
   }
   dispose() {
