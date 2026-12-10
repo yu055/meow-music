@@ -202,7 +202,11 @@ window.addEventListener('DOMContentLoaded', function() {
             length: s.end - s.start,
           }));
           const styles = res.recommendations
-            .map(r => ({ id: r.key, ...STYLE_META[r.key], bpm: r.bpm, fit: Math.round(r.fit * 100) }))
+            .map(r => {
+              // The API uses rb; the player and existing share links use rnb.
+              const id = r.key === 'rb' ? 'rnb' : r.key;
+              return { id, ...STYLE_META[id], bpm: r.bpm, fit: Math.round(r.fit * 100) };
+            })
             .filter(s => s.name);
 
           MeowMusicUI.setData({ clips, styles });
